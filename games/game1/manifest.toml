@@ -1,0 +1,17 @@
+iframe_src = "/static/games/game1/dist/index.html"
+allowed_external_origins = [
+  "https://postman-echo.com",
+  "wss://echo.websocket.events",
+]
+
+[[variants]]
+slug = "game1-open"
+title = "Game 1 Open"
+tagline = "raylib + welib integration playground for guest users"
+login_required = false
+
+[[variants]]
+slug = "game1-members"
+title = "Game 1 Members"
+tagline = "same build, but gated behind a fake login session"
+login_required = true

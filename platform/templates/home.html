@@ -72,7 +72,7 @@
                             {% if game.login_required %}login required{% else %}guest play allowed{% endif %}
                         </span>
                         <span class="badge rounded-pill text-bg-light border text-secondary">
-                            {% if game.export_permission_required %}export permission gated{% else %}no export gate{% endif %}
+                            {% if !game.allowed_external_origins.is_empty() %}network access gated{% else %}no external access{% endif %}
                         </span>
                     </div>
                     {% if game.login_required && !user.logged_in %}

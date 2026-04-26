@@ -49,7 +49,7 @@
 
 게임 개발자가 다룰 수 있는 대상은 최소화한다.
 
-* 수정 가능: 각 게임 디렉토리의 `main.c`
+* 수정 가능: 각 게임 디렉토리의 `main.c`, `manifest.toml`
 * 플랫폼 소유: `welib.h`, `build_game.sh`, `raylib`, 엔트리포인트, 브라우저 브리지, 기타 빌드/런타임 구성
 
 정적 자산은 다음 둘 중 하나의 방식으로 제공될 수 있다.
@@ -96,7 +96,7 @@
 
 ### 가설 3. 여러 게임으로 확장 가능한 구조를 만들 수 있다
 
-현재 예시는 `./game1` 하나지만, 이후 `game2`, `game3`를 추가할 수 있어야 한다.
+현재 예시는 `./games/game1` 하나지만, 이후 `games/game2`, `games/game3`를 추가할 수 있어야 한다.
 
 이번 PoC의 검증 포인트:
 
@@ -185,6 +185,7 @@
 * `game_platform/new_game.sh`: 새 게임 scaffold 스크립트
 * `vendor/raylib`: 공용 외부 라이브러리
 * `games/<slug>/main.c`: 게임 개발자 편집 대상 게임 로직
+* `games/<slug>/manifest.toml`: 게임 메타데이터와 플랫폼 정책 선언
 
 이 구조의 목적은 "게임 로직", "플랫폼 소유 웹 런타임", "서버"를 분리하는 것이다.
 
@@ -194,7 +195,7 @@
 
 게임 개발 작업의 기본 원칙:
 
-* 공유 런타임 수정 없이 `games/<slug>/main.c`만 수정하는 것을 우선한다.
+* 공유 런타임 수정 없이 `games/<slug>/main.c`, `games/<slug>/manifest.toml`만 수정하는 것을 우선한다.
 * 새 게임은 `bash game_platform/new_game.sh <slug>`로 만든다.
 * 빌드는 `bash game_platform/build_game.sh <slug>`로 수행한다.
 * 산출물은 `games/<slug>/dist/`에 생성된다.
@@ -211,7 +212,7 @@
 
 게임 개발 작업 완료 시 확인해야 하는 항목:
 
-* 변경 파일이 원칙적으로 `games/<slug>/main.c`에 한정되는가
+* 변경 파일이 원칙적으로 `games/<slug>/main.c`, `games/<slug>/manifest.toml`에 한정되는가
 * `bash game_platform/build_game.sh <slug>`가 통과하는가
 * `games/<slug>/dist/index.html`이 생성되는가
 * 플랫폼 호스팅 동작이 중요하다면 `/static/games/<slug>/dist/index.html` 경로를 실제로 확인했는가
@@ -222,14 +223,16 @@
 
 ## 현재까지 확인된 실험 결과
 
-* 현재 `game1/build.sh`처럼 `-sASYNCIFY`를 사용하는 웹 빌드에서는, `main.c`에서 `emscripten_set_main_loop()`를 직접 호출하지 않고 일반 `while (!WindowShouldClose())` 루프로도 웹 빌드가 성립한다.
+* 현재 `game_platform/build_game.sh`처럼 `-sASYNCIFY`를 사용하는 웹 빌드에서는, `main.c`에서 `emscripten_set_main_loop()`를 직접 호출하지 않고도 플랫폼 소유 엔트리포인트를 통해 웹 빌드가 성립한다.
 * `platform`은 현재 Actix + Askama 기반 최소 서버로 시작하며, 홈 카탈로그 페이지, 게임 상세 페이지, 게임 정적 산출물 서빙 경로를 갖는다.
 * `platform`은 환경변수 기반 설정을 사용하며, `.env` 파일 로딩을 지원한다.
 * `platform` 프론트엔드는 Bootstrap 기반 정적 자산을 플랫폼 소유 정적 디렉토리로 가져와 직접 CSS 작성 비중을 최소화한다.
 * 게임 웹 산출물은 Emscripten 기본 데모 셸 대신 canvas 중심 커스텀 HTML 셸을 사용하도록 전환한다.
 * `platform`은 실제 인증 연동 전 단계로, 랜덤 세션 ID 기반의 가짜 로그인 흐름을 제공할 수 있어야 한다.
+* `platform`은 `games/<slug>/manifest.toml`를 읽어 카탈로그와 게임 상세 정책을 구성할 수 있어야 한다.
 * `welib`는 Rust 라이브러리가 아니라 플랫폼 소유 C 라이브러리로 정리한다.
 * `welib`의 브라우저 행위는 직접 수행보다 플랫폼에 요청하는 형태를 기본으로 하며, 동의가 필요한 요청은 플랫폼이 UI를 소유한다.
+* 외부 `fetch`, `websocket` 접근은 게임 manifest에 선언된 허용 origin 범위 안에서만 시도할 수 있고, 사용자 동의가 선행되어야 한다.
 * `games/<slug>/main.c`에서 플랫폼 전용 `__EMSCRIPTEN__` 코드를 제거하고, 플랫폼 소유 엔트리포인트가 웹 실행 정책을 담당하게 만들 수 있다.
 
 ## 웹 전용 개발 흐름에 대한 현재 판단
@@ -259,10 +262,11 @@
 * `game_platform/src/platform_main.c`
 * `game_platform/src/welib.c`
 * `games/game1/main.c`
+* `games/game1/manifest.toml`
 
 소유권 원칙은 아래와 같다.
 
-* 게임 개발자는 각 `games/<slug>/main.c`만 수정 가능하다고 가정한다.
+* 게임 개발자는 각 `games/<slug>/main.c`, `games/<slug>/manifest.toml`만 수정 가능하다고 가정한다.
 * `vendor/raylib`, `game_platform/build_game.sh`, `game_platform/include/welib.h`, `game_platform/src/platform_main.c`, `game_platform/src/welib.c`는 플랫폼이 소유한다.
 
 이 원칙은 이후 여러 게임 디렉토리를 추가하더라도 유지되어야 한다.
@@ -322,7 +326,6 @@
 
 아직 결정되지 않았지만, 이후 설계에서 반드시 답해야 하는 질문들이다.
 
-* 다중 게임 지원을 위해 디렉토리 구조를 어떻게 일반화할 것인가
 * 외부 데이터 반출 동의 흐름을 런타임에서 어떤 API 형태로 노출할 것인가
 
 ## 당장 판단 기준

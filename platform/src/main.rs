@@ -9,7 +9,7 @@ use actix_session::{SessionMiddleware, storage::CookieSessionStore};
 use actix_web::{App, HttpServer, web};
 use app::AppState;
 use auth::session_key_from_env;
-use catalog::sample_games;
+use catalog::load_games;
 use dotenvy::dotenv;
 use std::env;
 use std::io;
@@ -23,7 +23,7 @@ async fn main() -> io::Result<()> {
         .and_then(|value| value.parse::<u16>().ok())
         .unwrap_or(7975);
     let session_key = session_key_from_env();
-    let state = web::Data::new(AppState::new(sample_games()));
+    let state = web::Data::new(AppState::new(load_games("games")?));
 
     HttpServer::new(move || {
         App::new()

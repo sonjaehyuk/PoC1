@@ -43,7 +43,7 @@
                 {% if game.login_required %}login required{% else %}guest play allowed{% endif %}
             </span>
             <span class="badge rounded-pill text-bg-light border text-secondary">
-                {% if game.export_permission_required %}export permission gated{% else %}no export gate{% endif %}
+                {% if external_access_requires_consent %}network access gated{% else %}no external access{% endif %}
             </span>
         </div>
     </div>
@@ -86,8 +86,16 @@
                         {% if game.login_required %}This game expects authenticated users.{% else %}This game is currently configured for guest access.{% endif %}
                     </li>
                     <li class="list-group-item px-0 bg-transparent text-secondary">
-                        {% if game.export_permission_required %}External data export should stay behind explicit user permission.{% else %}This build does not currently require export gating.{% endif %}
+                        {% if external_access_requires_consent %}External network access is limited to approved origins and still requires explicit user consent.{% else %}This build does not currently expose external network access.{% endif %}
                     </li>
+                    {% if external_access_requires_consent %}
+                    <li class="list-group-item px-0 bg-transparent text-secondary">
+                        Allowed origins:
+                        {% for origin in game.allowed_external_origins %}
+                        <code>{{ origin }}</code>{% if !loop.last %}, {% endif %}
+                        {% endfor %}
+                    </li>
+                    {% endif %}
                     <li class="list-group-item px-0 bg-transparent text-secondary">
                         The iframe sandbox stays intentionally narrow and will expand only as `welib` capabilities become concrete.
                     </li>
@@ -127,6 +135,7 @@
             accountId: "{{ user.account_id }}",
             currentActorId: "{{ user.account_id }}"
         };
+        const allowedExternalOrigins = {{ allowed_external_origins_json|safe }};
         const gameSlug = "{{ game.slug }}";
         const modalElement = document.getElementById("consentModal");
         const modal = new bootstrap.Modal(modalElement);
@@ -140,6 +149,18 @@
             return ["poc1", "consent", gameSlug, session.currentActorId, scope].join(":");
         }
 
+        function externalConsentKey(kind, origin) {
+            return ["poc1", "network", gameSlug, session.currentActorId, kind, origin].join(":");
+        }
+
+        function normalizeOrigin(rawUrl) {
+            try {
+                return new URL(rawUrl).origin;
+            } catch (_error) {
+                return null;
+            }
+        }
+
         function readStoredConsent(scope) {
             const stored = window.localStorage.getItem(consentKey(scope));
             if (stored === "granted") return true;
@@ -151,10 +172,24 @@
             window.localStorage.setItem(consentKey(scope), granted ? "granted" : "denied");
         }
 
+        function readExternalAccessDecision(kind, origin) {
+            const stored = window.localStorage.getItem(externalConsentKey(kind, origin));
+            if (stored === "granted") return true;
+            if (stored === "denied") return false;
+            return null;
+        }
+
+        function writeExternalAccessDecision(kind, origin, granted) {
+            window.localStorage.setItem(
+                externalConsentKey(kind, origin),
+                granted ? "granted" : "denied"
+            );
+        }
+
         function settlePending(granted) {
             if (!pendingResolver) return;
-            const { scope, resolve } = pendingResolver;
-            writeStoredConsent(scope, granted);
+            const { resolve, storeDecision } = pendingResolver;
+            storeDecision(granted);
             pendingResolver = null;
             modal.hide();
             resolve(granted);
@@ -164,8 +199,8 @@
         denyButton.addEventListener("click", () => settlePending(false));
         modalElement.addEventListener("hidden.bs.modal", () => {
             if (!pendingResolver) return;
-            const { scope, resolve } = pendingResolver;
-            writeStoredConsent(scope, false);
+            const { resolve, storeDecision } = pendingResolver;
+            storeDecision(false);
             pendingResolver = null;
             resolve(false);
         });
@@ -186,9 +221,57 @@
                 reasonElement.textContent = reason || "No reason provided.";
 
                 return await new Promise((resolve) => {
-                    pendingResolver = { scope, resolve };
+                    pendingResolver = {
+                        resolve,
+                        storeDecision: (granted) => writeStoredConsent(scope, granted)
+                    };
                     modal.show();
                 });
+            },
+            async requestExternalAccess(kind, rawUrl, reason) {
+                const origin = normalizeOrigin(rawUrl);
+                if (!origin) {
+                    return { allowed: false, reason: "invalid-url" };
+                }
+                if (!allowedExternalOrigins.includes(origin)) {
+                    return { allowed: false, reason: "origin-not-allowed", origin };
+                }
+
+                const stored = readExternalAccessDecision(kind, origin);
+                if (stored !== null) {
+                    return { allowed: stored, reason: stored ? "granted" : "denied", origin };
+                }
+
+                scopeElement.textContent = `${kind} -> ${origin}`;
+                reasonElement.textContent = reason || "No reason provided.";
+
+                const allowed = await new Promise((resolve) => {
+                    pendingResolver = {
+                        resolve,
+                        storeDecision: (granted) => writeExternalAccessDecision(kind, origin, granted)
+                    };
+                    modal.show();
+                });
+
+                return { allowed, reason: allowed ? "granted" : "denied", origin };
+            },
+            async fetchText(rawUrl, reason) {
+                const decision = await this.requestExternalAccess("fetch", rawUrl, reason);
+                if (!decision.allowed) {
+                    throw new Error(decision.reason);
+                }
+
+                const response = await fetch(rawUrl);
+                const text = await response.text();
+                return { ok: response.ok, status: response.status, body: text };
+            },
+            async websocketConnect(rawUrl, reason) {
+                const decision = await this.requestExternalAccess("websocket", rawUrl, reason);
+                if (!decision.allowed) {
+                    throw new Error(decision.reason);
+                }
+
+                return new WebSocket(rawUrl);
             }
         };
     })();

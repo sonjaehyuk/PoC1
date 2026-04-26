@@ -3,6 +3,5 @@
 .env
 /bootstrap/
 target/
-/game1/
 /vendor/raylib/
 /games/*/dist/

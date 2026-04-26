@@ -10,6 +10,7 @@ This skill separates game experimentation from platform development.
 Use it when the task is about:
 
 * creating `games/<slug>/main.c`
+* creating or editing `games/<slug>/manifest.toml`
 * iterating on game behavior or visuals
 * validating game output through the shared web build
 * checking that a game still works inside the hosted iframe flow
@@ -36,6 +37,7 @@ Treat these paths as platform-owned:
 Treat these paths as game-owned:
 
 * `games/<slug>/main.c`
+* `games/<slug>/manifest.toml`
 
 If a requested game change requires modifying platform-owned files, stop and say the task is no longer pure game development.
 
@@ -47,6 +49,7 @@ If a requested game change requires modifying platform-owned files, stop and say
    `bash game_platform/new_game.sh <slug>`
 2. Edit only:
    `games/<slug>/main.c`
+   `games/<slug>/manifest.toml` when metadata or allowed origins change
 3. Build with:
    `bash game_platform/build_game.sh <slug>`
 
@@ -54,6 +57,7 @@ If a requested game change requires modifying platform-owned files, stop and say
 
 1. Edit only:
    `games/<slug>/main.c`
+   `games/<slug>/manifest.toml` when metadata or allowed origins change
 2. Rebuild with:
    `bash game_platform/build_game.sh <slug>`
 
@@ -93,6 +97,6 @@ Game code should not define:
 When finishing a game-dev task, report:
 
 * which game slug was changed
-* whether only `games/<slug>/main.c` changed
+* whether only game-owned files changed
 * whether the shared build passed
 * whether hosted validation was checked

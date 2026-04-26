@@ -13,6 +13,9 @@ fi
 
 mkdir -p "$GAME_DIR"
 cp "$SCRIPT_DIR/templates/game_main.c" "$GAME_DIR/main.c"
+sed "s/__GAME_SLUG__/$GAME_SLUG/g" \
+  "$SCRIPT_DIR/templates/manifest.toml" > "$GAME_DIR/manifest.toml"
 
 echo "created $GAME_DIR/main.c"
+echo "created $GAME_DIR/manifest.toml"
 echo "next: bash game_platform/build_game.sh $GAME_SLUG"

@@ -1,0 +1,8 @@
+iframe_src = "/static/games/__GAME_SLUG__/dist/index.html"
+allowed_external_origins = []
+
+[[variants]]
+slug = "__GAME_SLUG__"
+title = "New Game"
+tagline = "new web game"
+login_required = false

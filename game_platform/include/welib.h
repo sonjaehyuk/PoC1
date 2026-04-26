@@ -19,5 +19,11 @@ void welib_sync_session(void);
 bool welib_is_logged_in(void);
 const char *welib_current_actor_id(void);
 bool welib_request_consent(const char *scope, const char *reason);
+int welib_fetch_text(const char *url, const char *reason, char *buffer, int buffer_len);
+bool welib_websocket_connect(const char *url, const char *reason);
+bool welib_websocket_connected(void);
+bool welib_websocket_send_text(const char *message);
+int welib_websocket_poll_message(char *buffer, int buffer_len);
+void welib_websocket_close(void);
 
 #endif
