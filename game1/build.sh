@@ -18,6 +18,7 @@ emcc "$SCRIPT_DIR/main.c" -o "$SCRIPT_DIR/index.html" \
   -L"$WELIB_TARGET_DIR" \
   -l:libraylib.web.a \
   -l:libwelib.a \
+  --shell-file "$SCRIPT_DIR/shell.html" \
   -sUSE_GLFW=3 \
   -sASYNCIFY \
   -sFORCE_FILESYSTEM=1 \

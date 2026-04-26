@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Web Game Platform PoC</title>
+    <link rel="stylesheet" href="/static/platform/vendor/bootstrap/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/platform/app.css">
+</head>
+<body>
+<main class="container py-5">
+    <section class="hero-panel border rounded-4 shadow-sm p-4 p-lg-5 mb-4">
+        <div class="row g-4 align-items-end">
+            <div class="col-lg-8">
+                <span class="badge text-bg-primary-subtle text-primary-emphasis rounded-pill mb-3">Proof of Concept</span>
+                <h1 class="display-4 fw-semibold mb-3">Host untrusted web games without handing over the browser</h1>
+                <p class="lead text-secondary mb-0">
+                    This platform is exploring safe hosting boundaries, runtime contracts, and a practical workflow
+                    for testing raylib-based games before the full self-hosted platform is ready.
+                </p>
+            </div>
+            <div class="col-lg-4">
+                <div class="surface-panel border rounded-4 p-4 h-100">
+                    <p class="text-uppercase small text-secondary fw-semibold mb-3">Current Focus</p>
+                    <ul class="list-unstyled mb-0 text-secondary">
+                        <li class="mb-2">Runtime isolation with iframe hosting</li>
+                        <li class="mb-2">Game-facing API through `welib`</li>
+                        <li>Multi-game catalog structure</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="row g-4">
+    {% for game in games %}
+        <div class="col-12 col-lg-6">
+            <a class="catalog-card text-decoration-none text-reset d-block" href="/games/{{ game.slug }}">
+                <article class="surface-panel border rounded-4 shadow-sm h-100 p-4">
+                    <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                        <div>
+                            <h2 class="h3 mb-1">{{ game.title }}</h2>
+                            <p class="text-secondary mb-0">{{ game.tagline }}</p>
+                        </div>
+                        <img src="/static/platform/vendor/bootstrap-icons/controller.svg" alt="" width="28" height="28">
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <span class="badge rounded-pill text-bg-light border text-secondary">
+                            {% if game.login_required %}login required{% else %}guest play allowed{% endif %}
+                        </span>
+                        <span class="badge rounded-pill text-bg-light border text-secondary">
+                            {% if game.export_permission_required %}export permission gated{% else %}no export gate{% endif %}
+                        </span>
+                    </div>
+                </article>
+            </a>
+        </div>
+    {% endfor %}
+    </section>
+</main>
+<script src="/static/platform/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

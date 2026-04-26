@@ -1,0 +1,28 @@
+body {
+    background:
+        radial-gradient(circle at top left, rgba(13, 110, 253, 0.08), transparent 24rem),
+        linear-gradient(180deg, #f8f9fa, #eef2f7);
+    min-height: 100vh;
+}
+
+.hero-panel,
+.surface-panel {
+    backdrop-filter: blur(10px);
+    background-color: rgba(255, 255, 255, 0.92);
+}
+
+.catalog-card {
+    transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.catalog-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 1rem 2rem rgba(33, 37, 41, 0.08);
+}
+
+.game-frame {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 0;
+    background: #000;
+}

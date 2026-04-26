@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ game.title }} - Web Game Platform PoC</title>
+    <link rel="stylesheet" href="/static/platform/vendor/bootstrap/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/platform/app.css">
+</head>
+<body>
+<main class="container py-4 py-lg-5">
+    <div class="d-flex flex-column flex-lg-row justify-content-between gap-3 align-items-lg-end mb-4">
+        <div>
+            <a class="link-primary text-decoration-none small fw-semibold" href="/">Back to catalog</a>
+            <h1 class="display-5 fw-semibold mt-2 mb-2">{{ game.title }}</h1>
+            <p class="lead text-secondary mb-0">{{ game.tagline }}</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <span class="badge rounded-pill text-bg-light border text-secondary">
+                {% if game.login_required %}login required{% else %}guest play allowed{% endif %}
+            </span>
+            <span class="badge rounded-pill text-bg-light border text-secondary">
+                {% if game.export_permission_required %}export permission gated{% else %}no export gate{% endif %}
+            </span>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <section class="col-12 col-xl-8">
+            <div class="surface-panel border rounded-4 shadow-sm p-3">
+                <iframe
+                    class="game-frame rounded-3"
+                    src="{{ game.iframe_src }}"
+                    title="{{ game.title }}"
+                    sandbox="allow-scripts allow-same-origin">
+                </iframe>
+            </div>
+        </section>
+
+        <aside class="col-12 col-xl-4">
+            <div class="surface-panel border rounded-4 shadow-sm p-4 h-100">
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <img src="/static/platform/vendor/bootstrap-icons/shield-lock.svg" alt="" width="20" height="20">
+                    <h2 class="h5 mb-0">Runtime Notes</h2>
+                </div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item px-0 bg-transparent text-secondary">
+                        {% if game.login_required %}This game expects authenticated users.{% else %}This game is currently configured for guest access.{% endif %}
+                    </li>
+                    <li class="list-group-item px-0 bg-transparent text-secondary">
+                        {% if game.export_permission_required %}External data export should stay behind explicit user permission.{% else %}This build does not currently require export gating.{% endif %}
+                    </li>
+                    <li class="list-group-item px-0 bg-transparent text-secondary">
+                        The iframe sandbox stays intentionally narrow and will expand only as `welib` capabilities become concrete.
+                    </li>
+                </ul>
+            </div>
+        </aside>
+    </div>
+</main>
+<script src="/static/platform/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

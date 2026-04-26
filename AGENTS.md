@@ -185,6 +185,10 @@
 * 빌드된 `welib` static library를 `game1`의 Emscripten 빌드에 링크할 수 있다.
 * `game1/main.c`에서 `welib`가 export한 함수를 호출해 브라우저 콘솔 로그를 출력하는 최소 통합이 가능하다.
 * 현재 `game1/build.sh`처럼 `-sASYNCIFY`를 사용하는 웹 빌드에서는, `main.c`에서 `emscripten_set_main_loop()`를 직접 호출하지 않고 일반 `while (!WindowShouldClose())` 루프로도 웹 빌드가 성립한다.
+* `platform`은 현재 Actix + Askama 기반 최소 서버로 시작하며, 홈 카탈로그 페이지, 게임 상세 페이지, 게임 정적 산출물 서빙 경로를 갖는다.
+* `platform`은 환경변수 기반 설정을 사용하며, `.env` 파일 로딩을 지원한다.
+* `platform` 프론트엔드는 Bootstrap 기반 정적 자산을 플랫폼 소유 정적 디렉토리로 가져와 직접 CSS 작성 비중을 최소화한다.
+* `game1` 웹 산출물은 Emscripten 기본 데모 셸 대신 canvas 중심 커스텀 HTML 셸을 사용하도록 전환한다.
 
 ## `__EMSCRIPTEN__` 노출에 대한 현재 판단
 
