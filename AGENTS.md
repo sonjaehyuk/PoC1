@@ -182,10 +182,43 @@
 * `game_platform/src/welib.c`: 플랫폼 소유 C 라이브러리 구현
 * `game_platform/src/platform_main.c`: 플랫폼 소유 웹 엔트리포인트
 * `game_platform/build_game.sh`: 공용 웹 빌드 스크립트
+* `game_platform/new_game.sh`: 새 게임 scaffold 스크립트
 * `vendor/raylib`: 공용 외부 라이브러리
 * `games/<slug>/main.c`: 게임 개발자 편집 대상 게임 로직
 
 이 구조의 목적은 "게임 로직", "플랫폼 소유 웹 런타임", "서버"를 분리하는 것이다.
+
+## 게임 개발 분리 규약
+
+플랫폼 개발과 게임 실험은 별도 흐름으로 취급한다.
+
+게임 개발 작업의 기본 원칙:
+
+* 공유 런타임 수정 없이 `games/<slug>/main.c`만 수정하는 것을 우선한다.
+* 새 게임은 `bash game_platform/new_game.sh <slug>`로 만든다.
+* 빌드는 `bash game_platform/build_game.sh <slug>`로 수행한다.
+* 산출물은 `games/<slug>/dist/`에 생성된다.
+
+게임 개발 작업에서 플랫폼 소유로 간주하는 경로:
+
+* `platform/`
+* `game_platform/build_game.sh`
+* `game_platform/new_game.sh`
+* `game_platform/include/welib.h`
+* `game_platform/src/platform_main.c`
+* `game_platform/src/welib.c`
+* `vendor/raylib/`
+
+게임 개발 작업 완료 시 확인해야 하는 항목:
+
+* 변경 파일이 원칙적으로 `games/<slug>/main.c`에 한정되는가
+* `bash game_platform/build_game.sh <slug>`가 통과하는가
+* `games/<slug>/dist/index.html`이 생성되는가
+* 플랫폼 호스팅 동작이 중요하다면 `/static/games/<slug>/dist/index.html` 경로를 실제로 확인했는가
+
+저장소에는 이 흐름을 위한 Codex skill도 함께 둔다.
+
+* `skills/poc1-game-dev/SKILL.md`
 
 ## 현재까지 확인된 실험 결과
 
