@@ -1,0 +1,7 @@
+.codex
+.idea
+target/
+game1/raylib/
+game1/index.html
+game1/*.js
+game1/*.wasm
