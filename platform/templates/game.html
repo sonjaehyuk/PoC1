@@ -96,6 +96,102 @@
         </aside>
     </div>
 </main>
+
+<div class="modal fade" id="consentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5">Consent Required</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">This game is requesting permission for a protected action.</p>
+                <p class="small text-secondary mb-2">Scope</p>
+                <p class="fw-semibold" id="consentScope">unknown</p>
+                <p class="small text-secondary mb-2">Reason</p>
+                <p class="mb-0" id="consentReason">No reason provided.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" id="consentDenyButton">Deny</button>
+                <button type="button" class="btn btn-primary" id="consentAllowButton">Allow</button>
+            </div>
+        </div>
+    </div>
+</div>
 <script src="/static/platform/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+<script>
+    window.__poc1PlatformRuntime = (() => {
+        const session = {
+            loggedIn: {% if user.logged_in %}true{% else %}false{% endif %},
+            visitorId: "{{ user.visitor_id }}",
+            accountId: "{{ user.account_id }}",
+            currentActorId: "{{ user.account_id }}"
+        };
+        const gameSlug = "{{ game.slug }}";
+        const modalElement = document.getElementById("consentModal");
+        const modal = new bootstrap.Modal(modalElement);
+        const scopeElement = document.getElementById("consentScope");
+        const reasonElement = document.getElementById("consentReason");
+        const allowButton = document.getElementById("consentAllowButton");
+        const denyButton = document.getElementById("consentDenyButton");
+        let pendingResolver = null;
+
+        function consentKey(scope) {
+            return ["poc1", "consent", gameSlug, session.currentActorId, scope].join(":");
+        }
+
+        function readStoredConsent(scope) {
+            const stored = window.localStorage.getItem(consentKey(scope));
+            if (stored === "granted") return true;
+            if (stored === "denied") return false;
+            return null;
+        }
+
+        function writeStoredConsent(scope, granted) {
+            window.localStorage.setItem(consentKey(scope), granted ? "granted" : "denied");
+        }
+
+        function settlePending(granted) {
+            if (!pendingResolver) return;
+            const { scope, resolve } = pendingResolver;
+            writeStoredConsent(scope, granted);
+            pendingResolver = null;
+            modal.hide();
+            resolve(granted);
+        }
+
+        allowButton.addEventListener("click", () => settlePending(true));
+        denyButton.addEventListener("click", () => settlePending(false));
+        modalElement.addEventListener("hidden.bs.modal", () => {
+            if (!pendingResolver) return;
+            const { scope, resolve } = pendingResolver;
+            writeStoredConsent(scope, false);
+            pendingResolver = null;
+            resolve(false);
+        });
+
+        return {
+            session,
+            isLoggedIn() {
+                return session.loggedIn;
+            },
+            getCurrentActorId() {
+                return session.currentActorId;
+            },
+            async requestConsent(scope, reason) {
+                const stored = readStoredConsent(scope);
+                if (stored !== null) return stored;
+
+                scopeElement.textContent = scope;
+                reasonElement.textContent = reason || "No reason provided.";
+
+                return await new Promise((resolve) => {
+                    pendingResolver = { scope, resolve };
+                    modal.show();
+                });
+            }
+        };
+    })();
+</script>
 </body>
 </html>

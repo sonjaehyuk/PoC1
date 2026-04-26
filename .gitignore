@@ -3,7 +3,6 @@
 .env
 /bootstrap/
 target/
-game1/raylib/
-game1/index.html
-game1/*.js
-game1/*.wasm
+/game1/
+/vendor/raylib/
+/games/*/dist/

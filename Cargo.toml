@@ -1,5 +1,5 @@
 [workspace]
-members = ["platform", "welib", "weproto"]
+members = ["platform", "weproto"]
 resolver = "2"
 
 [workspace.package]

@@ -1891,13 +1891,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "welib"
-version = "0.1.0"
-dependencies = [
- "weproto",
-]
-
-[[package]]
 name = "weproto"
 version = "0.1.0"
 

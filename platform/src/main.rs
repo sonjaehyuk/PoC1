@@ -35,7 +35,7 @@ async fn main() -> io::Result<()> {
                     .build(),
             )
             .service(Files::new("/static/platform", "platform/static"))
-            .service(Files::new("/static/games/game1", "game1"))
+            .service(Files::new("/static/games", "games"))
             .configure(routes::configure)
     })
     .bind(("127.0.0.1", port))?
