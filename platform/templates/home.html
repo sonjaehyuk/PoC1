@@ -9,6 +9,29 @@
 </head>
 <body>
 <main class="container py-5">
+    <section class="surface-panel border rounded-4 shadow-sm p-3 p-lg-4 mb-4">
+        <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+            <div>
+                <p class="text-uppercase small text-secondary fw-semibold mb-2">{{ user.session_kind }}</p>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <span class="badge rounded-pill text-bg-dark">{{ user.account_id }}</span>
+                    <span class="badge rounded-pill text-bg-light border text-secondary">visitor {{ user.visitor_id }}</span>
+                </div>
+            </div>
+            {% if user.logged_in %}
+            <form action="/session/logout" method="post" class="d-flex">
+                <input type="hidden" name="return_to" value="/">
+                <button type="submit" class="btn btn-outline-secondary">Log out</button>
+            </form>
+            {% else %}
+            <form action="/session/login" method="post" class="d-flex">
+                <input type="hidden" name="return_to" value="/">
+                <button type="submit" class="btn btn-primary">Fake log in</button>
+            </form>
+            {% endif %}
+        </div>
+    </section>
+
     <section class="hero-panel border rounded-4 shadow-sm p-4 p-lg-5 mb-4">
         <div class="row g-4 align-items-end">
             <div class="col-lg-8">
@@ -52,6 +75,9 @@
                             {% if game.export_permission_required %}export permission gated{% else %}no export gate{% endif %}
                         </span>
                     </div>
+                    {% if game.login_required && !user.logged_in %}
+                    <p class="small text-secondary mt-3 mb-0">This entry is visible now, but play access is unlocked only after fake login.</p>
+                    {% endif %}
                 </article>
             </a>
         </div>

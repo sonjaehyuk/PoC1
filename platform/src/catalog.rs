@@ -9,12 +9,22 @@ pub struct GameSummary {
 }
 
 pub fn sample_games() -> Vec<GameSummary> {
-    vec![GameSummary {
-        slug: "game1",
-        title: "Game 1",
-        tagline: "raylib + welib integration playground",
-        iframe_src: "/static/games/game1/index.html",
-        login_required: false,
-        export_permission_required: true,
-    }]
+    vec![
+        GameSummary {
+            slug: "game1-open",
+            title: "Game 1 Open",
+            tagline: "raylib + welib integration playground for guest users",
+            iframe_src: "/static/games/game1/index.html",
+            login_required: false,
+            export_permission_required: true,
+        },
+        GameSummary {
+            slug: "game1-members",
+            title: "Game 1 Members",
+            tagline: "same build, but gated behind a fake login session",
+            iframe_src: "/static/games/game1/index.html",
+            login_required: true,
+            export_permission_required: true,
+        },
+    ]
 }

@@ -9,6 +9,29 @@
 </head>
 <body>
 <main class="container py-4 py-lg-5">
+    <div class="surface-panel border rounded-4 shadow-sm p-3 p-lg-4 mb-4">
+        <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+            <div>
+                <p class="text-uppercase small text-secondary fw-semibold mb-2">{{ user.session_kind }}</p>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <span class="badge rounded-pill text-bg-dark">{{ user.account_id }}</span>
+                    <span class="badge rounded-pill text-bg-light border text-secondary">visitor {{ user.visitor_id }}</span>
+                </div>
+            </div>
+            {% if user.logged_in %}
+            <form action="/session/logout" method="post" class="d-flex">
+                <input type="hidden" name="return_to" value="/games/{{ game.slug }}">
+                <button type="submit" class="btn btn-outline-secondary">Log out</button>
+            </form>
+            {% else %}
+            <form action="/session/login" method="post" class="d-flex">
+                <input type="hidden" name="return_to" value="/games/{{ game.slug }}">
+                <button type="submit" class="btn btn-primary">Fake log in</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
     <div class="d-flex flex-column flex-lg-row justify-content-between gap-3 align-items-lg-end mb-4">
         <div>
             <a class="link-primary text-decoration-none small fw-semibold" href="/">Back to catalog</a>
@@ -28,12 +51,27 @@
     <div class="row g-4">
         <section class="col-12 col-xl-8">
             <div class="surface-panel border rounded-4 shadow-sm p-3">
+                {% if can_play %}
                 <iframe
                     class="game-frame rounded-3"
                     src="{{ game.iframe_src }}"
                     title="{{ game.title }}"
                     sandbox="allow-scripts allow-same-origin">
                 </iframe>
+                {% else %}
+                <div class="d-flex flex-column justify-content-center align-items-start rounded-3 border bg-body-tertiary p-4" style="min-height: 28rem;">
+                    <span class="badge rounded-pill text-bg-warning mb-3">Login Required</span>
+                    <h2 class="h4 mb-3">This game is gated for signed-in sessions</h2>
+                    <p class="text-secondary mb-4">
+                        The login is intentionally fake for this PoC. Press the button above and the platform will
+                        mint a random session-backed user identity for this browser.
+                    </p>
+                    <form action="/session/login" method="post">
+                        <input type="hidden" name="return_to" value="/games/{{ game.slug }}">
+                        <button type="submit" class="btn btn-primary">Create fake login session</button>
+                    </form>
+                </div>
+                {% endif %}
             </div>
         </section>
 
