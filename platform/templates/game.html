@@ -96,6 +96,10 @@
                         {% endfor %}
                     </li>
                     {% endif %}
+                    <li class="list-group-item px-0 bg-transparent">
+                        <div class="small text-secondary mb-2">Current consent state</div>
+                        <div id="permissionState" class="d-flex flex-column gap-2 small"></div>
+                    </li>
                     <li class="list-group-item px-0 bg-transparent text-secondary">
                         The iframe sandbox stays intentionally narrow and will expand only as `welib` capabilities become concrete.
                     </li>
@@ -113,15 +117,17 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <p class="mb-2">This game is requesting permission for a protected action.</p>
+                <p class="mb-2" id="consentTitle">This game is requesting permission for a protected action.</p>
+                <p class="small text-secondary mb-2">Requested permissions</p>
+                <div class="list-group mb-3" id="permissionChoices"></div>
                 <p class="small text-secondary mb-2">Scope</p>
                 <p class="fw-semibold" id="consentScope">unknown</p>
                 <p class="small text-secondary mb-2">Reason</p>
                 <p class="mb-0" id="consentReason">No reason provided.</p>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" id="consentDenyButton">Deny</button>
-                <button type="button" class="btn btn-primary" id="consentAllowButton">Allow</button>
+                <button type="button" class="btn btn-outline-secondary" id="consentDenyButton">Deny all</button>
+                <button type="button" class="btn btn-primary" id="consentAllowButton">Allow selected</button>
             </div>
         </div>
     </div>
@@ -139,8 +145,11 @@
         const gameSlug = "{{ game.slug }}";
         const modalElement = document.getElementById("consentModal");
         const modal = new bootstrap.Modal(modalElement);
+        const titleElement = document.getElementById("consentTitle");
         const scopeElement = document.getElementById("consentScope");
         const reasonElement = document.getElementById("consentReason");
+        const permissionChoicesElement = document.getElementById("permissionChoices");
+        const permissionStateElement = document.getElementById("permissionState");
         const allowButton = document.getElementById("consentAllowButton");
         const denyButton = document.getElementById("consentDenyButton");
         let pendingResolver = null;
@@ -151,6 +160,10 @@
 
         function externalConsentKey(kind, origin) {
             return ["poc1", "network", gameSlug, session.currentActorId, kind, origin].join(":");
+        }
+
+        function actorIdConsentKey() {
+            return ["poc1", "identity", gameSlug, session.currentActorId, "actor-id"].join(":");
         }
 
         function normalizeOrigin(rawUrl) {
@@ -186,13 +199,99 @@
             );
         }
 
+        function readActorIdDecision() {
+            const stored = window.localStorage.getItem(actorIdConsentKey());
+            if (stored === "granted") return true;
+            if (stored === "denied") return false;
+            return null;
+        }
+
+        function writeActorIdDecision(granted) {
+            window.localStorage.setItem(actorIdConsentKey(), granted ? "granted" : "denied");
+        }
+
+        function formatDecision(decision) {
+            if (decision === true) return ["granted", "text-success"];
+            if (decision === false) return ["denied", "text-danger"];
+            return ["not requested", "text-secondary"];
+        }
+
+        function renderPermissionState() {
+            permissionStateElement.replaceChildren();
+            const [identityLabel, identityClass] = formatDecision(readActorIdDecision());
+            permissionStateElement.appendChild(permissionStateRow("actor id", null, identityLabel, identityClass));
+
+            for (const origin of allowedExternalOrigins) {
+                for (const kind of ["fetch", "websocket"]) {
+                    const [label, className] = formatDecision(readExternalAccessDecision(kind, origin));
+                    permissionStateElement.appendChild(permissionStateRow(kind, origin, label, className));
+                }
+            }
+        }
+
+        function permissionStateRow(kind, origin, label, className) {
+            const row = document.createElement("div");
+            const kindElement = document.createElement("span");
+            kindElement.className = "fw-semibold";
+            kindElement.textContent = kind;
+            row.appendChild(kindElement);
+            if (origin) {
+                row.append(" ");
+                const originElement = document.createElement("code");
+                originElement.textContent = origin;
+                row.appendChild(originElement);
+            }
+            row.append(": ");
+            const labelElement = document.createElement("span");
+            labelElement.className = className;
+            labelElement.textContent = label;
+            row.appendChild(labelElement);
+            return row;
+        }
+
+        function setModalChoices(items) {
+            permissionChoicesElement.replaceChildren();
+            for (const item of items) {
+                const element = document.createElement("label");
+                element.className = "list-group-item d-flex gap-3 align-items-start";
+
+                const input = document.createElement("input");
+                input.className = "form-check-input mt-1";
+                input.type = "checkbox";
+                input.dataset.permissionId = item.id;
+                input.checked = item.currentDecision === true;
+                input.disabled = item.disabled;
+
+                const textWrapper = document.createElement("span");
+                const label = document.createElement("span");
+                label.className = "d-block fw-semibold";
+                label.textContent = item.label;
+                const reason = document.createElement("span");
+                reason.className = "d-block small text-secondary";
+                reason.textContent = item.reason || "No reason provided.";
+
+                textWrapper.appendChild(label);
+                textWrapper.appendChild(reason);
+                element.appendChild(input);
+                element.appendChild(textWrapper);
+                permissionChoicesElement.appendChild(element);
+            }
+        }
+
+        function selectedPermissionIds() {
+            return new Set(Array.from(permissionChoicesElement.querySelectorAll("input[type='checkbox']:checked"))
+                .map((input) => input.dataset.permissionId));
+        }
+
         function settlePending(granted) {
             if (!pendingResolver) return;
             const { resolve, storeDecision } = pendingResolver;
-            storeDecision(granted);
+            const selectedIds = granted ? selectedPermissionIds() : new Set();
+            storeDecision(selectedIds);
             pendingResolver = null;
             modal.hide();
-            resolve(granted);
+            renderPermissionState();
+            resolve(selectedIds);
         }
 
         allowButton.addEventListener("click", () => settlePending(true));
@@ -200,10 +299,14 @@
         modalElement.addEventListener("hidden.bs.modal", () => {
             if (!pendingResolver) return;
             const { resolve, storeDecision } = pendingResolver;
-            storeDecision(false);
+            const selectedIds = new Set();
+            storeDecision(selectedIds);
             pendingResolver = null;
-            resolve(false);
+            renderPermissionState();
+            resolve(selectedIds);
         });
+
+        renderPermissionState();
 
         return {
             session,
@@ -213,20 +316,106 @@
             getCurrentActorId() {
                 return session.currentActorId;
             },
+            isActorIdAllowed() {
+                return session.loggedIn && readActorIdDecision() === true;
+            },
+            getActorIdForGame() {
+                return this.isActorIdAllowed() ? session.currentActorId : "anonymous";
+            },
             async requestConsent(scope, reason) {
                 const stored = readStoredConsent(scope);
                 if (stored !== null) return stored;
 
+                titleElement.textContent = "This game is requesting permission for a protected action.";
+                setModalChoices([{
+                    id: "legacy",
+                    label: scope,
+                    reason,
+                    currentDecision: null,
+                    disabled: false
+                }]);
                 scopeElement.textContent = scope;
                 reasonElement.textContent = reason || "No reason provided.";
 
-                return await new Promise((resolve) => {
+                const selectedIds = await new Promise((resolve) => {
                     pendingResolver = {
                         resolve,
-                        storeDecision: (granted) => writeStoredConsent(scope, granted)
+                        storeDecision: (selected) => writeStoredConsent(scope, selected.has("legacy"))
                     };
                     modal.show();
                 });
+                return selectedIds.has("legacy");
+            },
+            async requestPermissions(request) {
+                const items = [];
+                const addNetworkItem = (kind, entry) => {
+                    const origin = entry.origin;
+                    const manifestAllowed = allowedExternalOrigins.includes(origin);
+                    items.push({
+                        id: `${kind}:${origin}`,
+                        kind,
+                        origin,
+                        label: `${kind} access to ${origin}`,
+                        reason: manifestAllowed ? entry.reason : "Blocked by game manifest.",
+                        currentDecision: manifestAllowed ? readExternalAccessDecision(kind, origin) : false,
+                        disabled: !manifestAllowed,
+                        store: (selected) => {
+                            if (manifestAllowed) writeExternalAccessDecision(kind, origin, selected);
+                        }
+                    });
+                };
+
+                if (request.actorId) {
+                    const canShareActorId = session.loggedIn;
+                    items.push({
+                        id: "actor-id",
+                        label: "Share logged-in actor id with this game",
+                        reason: canShareActorId
+                            ? "Allows this game to distinguish the signed-in player from a guest."
+                            : "Log in before sharing a signed-in actor id.",
+                        currentDecision: canShareActorId ? readActorIdDecision() : false,
+                        disabled: !canShareActorId,
+                        store: (selected) => writeActorIdDecision(canShareActorId && selected)
+                    });
+                }
+                for (const entry of request.fetchOrigins || []) addNetworkItem("fetch", entry);
+                for (const entry of request.websocketOrigins || []) addNetworkItem("websocket", entry);
+
+                if (items.length === 0) {
+                    return { actorIdGranted: false, fetchGrantedCount: 0, websocketGrantedCount: 0, deniedCount: 0 };
+                }
+
+                titleElement.textContent = request.title || "This game is requesting protected permissions.";
+                setModalChoices(items);
+                scopeElement.textContent = "fine-grained permissions";
+                reasonElement.textContent = request.reason || "No reason provided.";
+
+                const selectedIds = await new Promise((resolve) => {
+                    pendingResolver = {
+                        resolve,
+                        storeDecision: (selected) => {
+                            for (const item of items) item.store(selected.has(item.id));
+                        }
+                    };
+                    modal.show();
+                });
+
+                let fetchGrantedCount = 0;
+                let websocketGrantedCount = 0;
+                let deniedCount = 0;
+                for (const item of items) {
+                    const granted = selectedIds.has(item.id) && !item.disabled;
+                    if (granted && item.kind === "fetch") fetchGrantedCount += 1;
+                    else if (granted && item.kind === "websocket") websocketGrantedCount += 1;
+                    else if (!granted) deniedCount += 1;
+                }
+
+                return {
+                    actorIdGranted: session.loggedIn && selectedIds.has("actor-id"),
+                    fetchGrantedCount,
+                    websocketGrantedCount,
+                    deniedCount
+                };
             },
             async requestExternalAccess(kind, rawUrl, reason) {
                 const origin = normalizeOrigin(rawUrl);
@@ -242,16 +431,25 @@
                     return { allowed: stored, reason: stored ? "granted" : "denied", origin };
                 }
 
+                titleElement.textContent = "This game is requesting external network access.";
+                setModalChoices([{
+                    id: `${kind}:${origin}`,
+                    label: `${kind} access to ${origin}`,
+                    reason,
+                    currentDecision: null,
+                    disabled: false
+                }]);
                 scopeElement.textContent = `${kind} -> ${origin}`;
                 reasonElement.textContent = reason || "No reason provided.";
 
-                const allowed = await new Promise((resolve) => {
+                const selectedIds = await new Promise((resolve) => {
                     pendingResolver = {
                         resolve,
-                        storeDecision: (granted) => writeExternalAccessDecision(kind, origin, granted)
+                        storeDecision: (selected) => writeExternalAccessDecision(kind, origin, selected.has(`${kind}:${origin}`))
                     };
                     modal.show();
                 });
+                const allowed = selectedIds.has(`${kind}:${origin}`);
 
                 return { allowed, reason: allowed ? "granted" : "denied", origin };
             },

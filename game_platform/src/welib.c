@@ -6,6 +6,7 @@
 
 static bool logged_in = false;
 static char actor_id[64] = "anonymous";
+static bool actor_id_allowed = false;
 
 EM_JS(int, welib_js_is_logged_in, (), {
     const runtime = window.parent && window.parent.__poc1PlatformRuntime;
@@ -15,9 +16,60 @@ EM_JS(int, welib_js_is_logged_in, (), {
 
 EM_JS(int, welib_js_copy_current_actor_id, (char *buffer, int buffer_len), {
     const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    const actorId = runtime ? runtime.session.currentActorId : "anonymous";
+    const actorId = runtime ? runtime.getActorIdForGame() : "anonymous";
     stringToUTF8(actorId, buffer, buffer_len);
     return lengthBytesUTF8(actorId);
+});
+
+EM_JS(int, welib_js_actor_id_allowed, (), {
+    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
+    if (!runtime) return 0;
+    return runtime.isActorIdAllowed() ? 1 : 0;
+});
+
+EM_ASYNC_JS(int, welib_js_request_permissions, (
+    const char *title,
+    const char *reason,
+    int request_actor_id,
+    const WelibOriginPermission *fetch_origins,
+    int fetch_origin_count,
+    const WelibOriginPermission *websocket_origins,
+    int websocket_origin_count
+), {
+    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
+    if (!runtime) return 0;
+
+    const readText = (ptr) => ptr ? UTF8ToString(ptr) : "";
+    const readOriginPermissions = (basePtr, count) => {
+        const items = [];
+        if (!basePtr || count <= 0) return items;
+
+        for (let i = 0; i < count; i += 1) {
+            const offset = (basePtr >> 2) + i * 2;
+            const originPtr = HEAPU32[offset];
+            const reasonPtr = HEAPU32[offset + 1];
+            items.push({
+                origin: readText(originPtr),
+                reason: readText(reasonPtr)
+            });
+        }
+
+        return items;
+    };
+
+    const result = await runtime.requestPermissions({
+        title: readText(title),
+        reason: readText(reason),
+        actorId: request_actor_id !== 0,
+        fetchOrigins: readOriginPermissions(fetch_origins, fetch_origin_count),
+        websocketOrigins: readOriginPermissions(websocket_origins, websocket_origin_count)
+    });
+
+    const actorBit = result.actorIdGranted ? 1 : 0;
+    const fetchCount = Math.min(result.fetchGrantedCount || 0, 255);
+    const websocketCount = Math.min(result.websocketGrantedCount || 0, 255);
+    const deniedCount = Math.min(result.deniedCount || 0, 255);
+    return actorBit | (fetchCount << 1) | (websocketCount << 9) | (deniedCount << 17);
 });
 
 EM_ASYNC_JS(int, welib_js_request_consent, (const char *scope, const char *reason), {
@@ -139,6 +191,7 @@ void welib_console_hello(void)
 void welib_sync_session(void)
 {
     logged_in = welib_js_is_logged_in() != 0;
+    actor_id_allowed = welib_js_actor_id_allowed() != 0;
     welib_js_copy_current_actor_id(actor_id, (int)sizeof(actor_id));
 }
 
@@ -150,6 +203,48 @@ bool welib_is_logged_in(void)
 const char *welib_current_actor_id(void)
 {
     return actor_id;
+}
+
+bool welib_actor_id_allowed(void)
+{
+    return actor_id_allowed;
+}
+
+bool welib_request_permissions(const WelibPermissionRequest *request, WelibPermissionGrant *grant)
+{
+    if (grant != NULL)
+    {
+        grant->actor_id_granted = false;
+        grant->fetch_origin_granted_count = 0;
+        grant->websocket_origin_granted_count = 0;
+        grant->denied_count = 0;
+    }
+    if (request == NULL) return false;
+
+    int packed = welib_js_request_permissions(
+        request->title,
+        request->reason,
+        request->request_actor_id ? 1 : 0,
+        request->fetch_origins,
+        request->fetch_origin_count,
+        request->websocket_origins,
+        request->websocket_origin_count
+    );
+
+    WelibPermissionGrant parsed = {
+        .actor_id_granted = (packed & 1) != 0,
+        .fetch_origin_granted_count = (packed >> 1) & 0xff,
+        .websocket_origin_granted_count = (packed >> 9) & 0xff,
+        .denied_count = (packed >> 17) & 0xff,
+    };
+
+    actor_id_allowed = welib_js_actor_id_allowed() != 0;
+    welib_js_copy_current_actor_id(actor_id, (int)sizeof(actor_id));
+
+    if (grant != NULL) *grant = parsed;
+    return parsed.actor_id_granted ||
+        parsed.fetch_origin_granted_count > 0 ||
+        parsed.websocket_origin_granted_count > 0;
 }
 
 bool welib_request_consent(const char *scope, const char *reason)

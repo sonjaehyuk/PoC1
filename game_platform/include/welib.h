@@ -2,6 +2,7 @@
 #define WELIB_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 typedef struct GameConfig {
     int screen_width;
@@ -9,6 +10,28 @@ typedef struct GameConfig {
     const char *title;
     int target_fps;
 } GameConfig;
+
+typedef struct WelibOriginPermission {
+    const char *origin;
+    const char *reason;
+} WelibOriginPermission;
+
+typedef struct WelibPermissionRequest {
+    const char *title;
+    const char *reason;
+    bool request_actor_id;
+    const WelibOriginPermission *fetch_origins;
+    int fetch_origin_count;
+    const WelibOriginPermission *websocket_origins;
+    int websocket_origin_count;
+} WelibPermissionRequest;
+
+typedef struct WelibPermissionGrant {
+    bool actor_id_granted;
+    int fetch_origin_granted_count;
+    int websocket_origin_granted_count;
+    int denied_count;
+} WelibPermissionGrant;
 
 GameConfig game_config(void);
 void game_init(void);
@@ -18,6 +41,8 @@ void welib_console_hello(void);
 void welib_sync_session(void);
 bool welib_is_logged_in(void);
 const char *welib_current_actor_id(void);
+bool welib_actor_id_allowed(void);
+bool welib_request_permissions(const WelibPermissionRequest *request, WelibPermissionGrant *grant);
 bool welib_request_consent(const char *scope, const char *reason);
 int welib_fetch_text(const char *url, const char *reason, char *buffer, int buffer_len);
 bool welib_websocket_connect(const char *url, const char *reason);
