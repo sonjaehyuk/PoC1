@@ -1,0 +1,11 @@
+iframe_src = "/static/games/game2/dist/index.html"
+allowed_external_origins = [
+  "http://127.0.0.1:9001",
+  "ws://127.0.0.1:9001",
+]
+
+[[variants]]
+slug = "game2"
+title = "Game 2 External API Lab"
+tagline = "HTTP fetch and websocket access behind explicit welib consent"
+login_required = false
