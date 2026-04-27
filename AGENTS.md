@@ -310,6 +310,25 @@
 * parent 런타임은 token이 맞더라도 manifest, 사용자 동의, origin allowlist, 저장소 scope, 인자 범위를 다시 검증해야 한다.
 * game shell CSP는 직접 네트워크 연결을 막기 위해 `connect-src 'none'`를 사용한다.
 * 게임 산출물은 sandbox에서 별도 wasm fetch가 필요 없도록 single-file HTML로 빌드한다.
+* 게임 개발자 소스는 Emscripten 링크 입력에 직접 넣지 않는다. `build_game.sh`는 `games/<slug>/main.c`를 먼저 제한된 wasm object로 컴파일하고, 그 object만 플랫폼 소유 `platform_main.c`, `welib.c`, raylib와 함께 Emscripten 링크 단계에 넣는다.
+* 게임 개발자 소스에서는 Emscripten JS 삽입 표면과 직접 브라우저 API 사용을 금지한다. 현재 빌드는 `games/<slug>/main.c`를 먼저 wasm object로 컴파일한 뒤, object에 남은 `em_js`, `em_asm`, `__em_js`, `emscripten_asm_const`, `emscripten_run_script`, `__asyncjs__` 같은 Emscripten JS 삽입 흔적을 발견하면 실패한다.
+* `game4`의 `__welibRpc` 무력화 예시는 capability token의 한계를 보여주는 negative fixture다. 현재 보안 방향에서는 이런 코드는 런타임에서 방어하기보다 빌드 입력 단계에서 차단되어야 한다.
+
+### 게임 코드 빌드 경계
+
+게임 개발자 코드와 플랫폼 소유 웹 런타임 사이에는 빌드 경계를 둔다.
+
+현재 `build_game.sh`의 단계는 아래와 같다.
+
+1. 게임 소스만 `clang --target=wasm32-unknown-unknown`로 object 파일까지 컴파일한다.
+2. 생성된 object의 섹션, 심볼, import name에서 Emscripten JS 삽입 흔적을 검사한다.
+3. 검사를 통과한 게임 object를 플랫폼 소유 `platform_main.c`, `welib.c`, raylib와 함께 `emcc`로 링크한다.
+
+이 구조의 목적은 게임 코드가 Emscripten의 JS glue 생성 기능에 직접 참여하지 못하게 하는 것이다.
+
+따라서 게임 개발자는 `raylib.h`와 `welib.h` 기반의 C API만 사용해야 하며, 브라우저 기능은 직접 호출하지 않고 `welib`를 통해 parent 플랫폼 런타임에 요청해야 한다.
+
+현재 검사는 완전한 C 파서 기반 sandbox가 아니라 object 검사와 컴파일 경계를 조합한 PoC 단계의 제한이다. 소스 주석이나 문자열 때문에 실패하지 않도록 소스 토큰 검사는 사용하지 않는다. 이후 실제 보안 경계로 발전시키려면 전처리 후 AST 검사, 빌드 sandbox, 허용 헤더/심볼 목록, 최종 wasm/HTML 출력물 검사를 추가해야 한다.
 
 ### 허위 RPC 차단의 의미와 한계
 
@@ -344,7 +363,7 @@
 향후 실제 보안 경계로 발전시키려면 다음이 필요하다.
 
 * 게임을 플랫폼과 실제 별도 origin에서 서빙한다.
-* 빌드 입력에서 `EM_JS`, `EM_ASM`, `emscripten_run_script`, 직접 `postMessage`, 직접 `fetch`, 직접 `WebSocket`, 직접 IndexedDB/localStorage 사용을 검사하거나 금지한다.
+* 현재의 object 검사보다 강한 빌드 입력 검증을 도입한다. 예를 들어 전처리 후 AST 검사로 허용 헤더와 허용 함수 호출만 통과시키고, 최종 wasm/HTML 출력물에 금지 심볼이나 JS glue 섹션이 없는지 검사한다.
 * 빌드 sandbox로 컴파일 단계의 파일 접근, 네트워크, CPU, 메모리, 시간, 출력 크기를 제한한다.
 * 정적 자산은 manifest 기반 allowlist, MIME/크기/개수 제한, hash 기반 immutable path로 관리한다.
 * `weproto` 같은 공통 계약으로 RPC method, payload, response, error code를 명시적으로 타입화한다.

@@ -9,6 +9,10 @@ static char actor_id[64] = "anonymous";
 static bool actor_id_allowed = false;
 static bool local_storage_allowed = false;
 
+/*
+ * This file is platform-owned glue. Game code calls the C API below; only this
+ * layer is allowed to embed Emscripten JavaScript and talk to the parent shell.
+ */
 EM_JS(int, welib_js_is_logged_in, (), {
     return Module.welibState && Module.welibState.loggedIn ? 1 : 0;
 });
@@ -55,6 +59,7 @@ EM_ASYNC_JS(int, welib_js_request_permissions, (
     const WelibOriginPermission *websocket_origins,
     int websocket_origin_count
 ), {
+    // Keep pointer walking inside the platform glue so game code only passes C structs.
     const readText = (ptr) => ptr ? UTF8ToString(ptr) : "";
     const readOriginPermissions = (basePtr, count) => {
         const items = [];
@@ -88,6 +93,8 @@ EM_ASYNC_JS(int, welib_js_request_permissions, (
     const fetchCount = Math.min(result.fetchGrantedCount || 0, 255);
     const websocketCount = Math.min(result.websocketGrantedCount || 0, 255);
     const deniedCount = Math.min(result.deniedCount || 0, 255);
+    // Pack the small grant result into one integer because EM_ASYNC_JS returns
+    // scalars more simply than writing a C output struct from JavaScript.
     return actorBit | (storageBit << 1) | (fetchCount << 2) | (websocketCount << 10) | (deniedCount << 18);
 });
 
@@ -199,6 +206,8 @@ void welib_console_hello(void)
 
 void welib_sync_session(void)
 {
+    // The parent runtime owns session truth; this cache gives game code cheap,
+    // synchronous reads during the raylib frame loop.
     logged_in = welib_js_is_logged_in() != 0;
     actor_id_allowed = welib_js_actor_id_allowed() != 0;
     local_storage_allowed = welib_js_local_storage_allowed() != 0;
@@ -257,6 +266,8 @@ bool welib_request_permissions(const WelibPermissionRequest *request, WelibPermi
         .denied_count = (packed >> 18) & 0xff,
     };
 
+    // Permission decisions can update runtime state that later synchronous
+    // getters expose to the game.
     actor_id_allowed = welib_js_actor_id_allowed() != 0;
     local_storage_allowed = welib_js_local_storage_allowed() != 0;
     welib_js_copy_current_actor_id(actor_id, (int)sizeof(actor_id));
@@ -301,6 +312,8 @@ float welib_audio_volume(void)
 
 void welib_request_audio_volume(float volume)
 {
+    // Clamp convenience requests before they cross the RPC boundary. The parent
+    // still owns the final decision and browser-side application.
     if (volume < 0.0f) volume = 0.0f;
     if (volume > 1.0f) volume = 1.0f;
     welib_js_request_audio_volume(volume);

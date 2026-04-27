@@ -33,6 +33,8 @@
 <script>
     let nextWelibRequestId = 1;
     const pendingWelibRequests = new Map();
+    // Per-load capability for the platform-owned welib glue path. The parent
+    // still revalidates every method against manifest policy and user consent.
     const welibRpcCapability = crypto.getRandomValues(new Uint32Array(4)).join("-");
 
     function __welibRpc(method, payload = {}) {
@@ -80,6 +82,7 @@
         else pending.reject(new Error(message.error || "welib-request-failed"));
     });
 
+    // Let the parent runtime bind this iframe instance before welib requests start.
     window.parent.postMessage({ type: "poc1-welib-ready", capability: welibRpcCapability }, "*");
 </script>
 {{{ SCRIPT }}}

@@ -36,10 +36,18 @@ typedef struct WelibPermissionGrant {
     int denied_count;
 } WelibPermissionGrant;
 
+/*
+ * Game-owned callbacks. Developers implement these functions in
+ * games/<slug>/main.c; the platform-owned web entrypoint calls them.
+ */
 GameConfig game_config(void);
 void game_init(void);
 void game_update_draw(void);
 
+/*
+ * Platform-owned API surface. Browser features must flow through these calls so
+ * the parent runtime can apply manifest policy and user consent.
+ */
 void welib_console_hello(void);
 void welib_sync_session(void);
 bool welib_is_logged_in(void);
