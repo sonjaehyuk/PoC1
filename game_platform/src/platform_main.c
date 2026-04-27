@@ -3,6 +3,7 @@
 #include <emscripten/emscripten.h>
 #include <raylib.h>
 
+/* Platform-owned web main loop. Game code supplies only the callbacks declared in welib.h. */
 static void PlatformUpdateDrawFrame(void)
 {
     welib_sync_session();

@@ -130,6 +130,7 @@ EM_ASYNC_JS(void, game4_run_attack_suite, (char *buffer, int buffer_len), {
     }
 
     try {
+    __welibRpc("requestFullscreen", { source: "game" }); // Rpc 보호 무력화 예시
         const id = 990001;
         const result = await withTimeout(new Promise((resolve, reject) => {
             const listener = (event) => {
