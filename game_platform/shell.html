@@ -33,6 +33,21 @@
 <script>
     let nextWelibRequestId = 1;
     const pendingWelibRequests = new Map();
+    const welibRpcCapability = crypto.getRandomValues(new Uint32Array(4)).join("-");
+
+    function __welibRpc(method, payload = {}) {
+        return new Promise((resolve, reject) => {
+            const id = nextWelibRequestId++;
+            pendingWelibRequests.set(id, { resolve, reject });
+            window.parent.postMessage({
+                type: "poc1-welib-request",
+                id,
+                capability: welibRpcCapability,
+                method,
+                payload
+            }, "*");
+        });
+    }
 
     var Module = {
         canvas: document.getElementById("canvas"),
@@ -45,18 +60,6 @@
             localStorageAllowed: false,
             audioVolume: 1,
             websocketConnected: false
-        },
-        welibRequest(method, payload = {}) {
-            return new Promise((resolve, reject) => {
-                const id = nextWelibRequestId++;
-                pendingWelibRequests.set(id, { resolve, reject });
-                window.parent.postMessage({
-                    type: "poc1-welib-request",
-                    id,
-                    method,
-                    payload
-                }, "*");
-            });
         }
     };
 
@@ -77,7 +80,7 @@
         else pending.reject(new Error(message.error || "welib-request-failed"));
     });
 
-    window.parent.postMessage({ type: "poc1-welib-ready" }, "*");
+    window.parent.postMessage({ type: "poc1-welib-ready", capability: welibRpcCapability }, "*");
 </script>
 {{{ SCRIPT }}}
 </body>

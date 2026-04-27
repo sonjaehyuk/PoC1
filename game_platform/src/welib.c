@@ -33,15 +33,15 @@ EM_JS(float, welib_js_audio_volume, (), {
 });
 
 EM_JS(void, welib_js_request_audio_volume, (float volume), {
-    Module.welibRequest("setAudioVolume", { volume, source: "game" });
+    __welibRpc("setAudioVolume", { volume, source: "game" });
 });
 
 EM_JS(void, welib_js_request_fullscreen, (), {
-    Module.welibRequest("requestFullscreen", { source: "game" });
+    __welibRpc("requestFullscreen", { source: "game" });
 });
 
 EM_JS(void, welib_js_request_display_size, (int width, int height), {
-    Module.welibRequest("setDisplaySize", { width, height, source: "game" });
+    __welibRpc("setDisplaySize", { width, height, source: "game" });
 });
 
 EM_ASYNC_JS(int, welib_js_request_permissions, (
@@ -73,7 +73,7 @@ EM_ASYNC_JS(int, welib_js_request_permissions, (
         return items;
     };
 
-    const result = await Module.welibRequest("requestPermissions", {
+    const result = await __welibRpc("requestPermissions", {
         title: readText(title),
         reason: readText(reason),
         actorId: request_actor_id !== 0,
@@ -94,7 +94,7 @@ EM_ASYNC_JS(int, welib_js_request_permissions, (
 EM_ASYNC_JS(int, welib_js_request_consent, (const char *scope, const char *reason), {
     const scopeText = UTF8ToString(scope);
     const reasonText = UTF8ToString(reason);
-    const granted = await Module.welibRequest("requestConsent", { scope: scopeText, reason: reasonText });
+    const granted = await __welibRpc("requestConsent", { scope: scopeText, reason: reasonText });
     return granted ? 1 : 0;
 });
 
@@ -102,7 +102,7 @@ EM_ASYNC_JS(int, welib_js_fetch_text, (const char *url, const char *reason, char
     try {
         const rawUrl = UTF8ToString(url);
         const reasonText = UTF8ToString(reason);
-        const result = await Module.welibRequest("fetchText", { url: rawUrl, reason: reasonText });
+        const result = await __welibRpc("fetchText", { url: rawUrl, reason: reasonText });
         stringToUTF8(result.body, buffer, buffer_len);
         return result.status;
     } catch (error) {
@@ -114,7 +114,7 @@ EM_ASYNC_JS(int, welib_js_fetch_text, (const char *url, const char *reason, char
 
 EM_ASYNC_JS(int, welib_js_storage_set_text, (const char *key, const char *value, const char *reason), {
     try {
-        await Module.welibRequest("storageSetText", {
+        await __welibRpc("storageSetText", {
             key: UTF8ToString(key),
             value: UTF8ToString(value),
             reason: UTF8ToString(reason)
@@ -127,7 +127,7 @@ EM_ASYNC_JS(int, welib_js_storage_set_text, (const char *key, const char *value,
 
 EM_ASYNC_JS(int, welib_js_storage_get_text, (const char *key, const char *reason, char *buffer, int buffer_len), {
     try {
-        const value = await Module.welibRequest("storageGetText", {
+        const value = await __welibRpc("storageGetText", {
             key: UTF8ToString(key),
             reason: UTF8ToString(reason)
         });
@@ -143,7 +143,7 @@ EM_ASYNC_JS(int, welib_js_storage_get_text, (const char *key, const char *reason
 
 EM_ASYNC_JS(int, welib_js_storage_delete, (const char *key, const char *reason), {
     try {
-        await Module.welibRequest("storageDelete", {
+        await __welibRpc("storageDelete", {
             key: UTF8ToString(key),
             reason: UTF8ToString(reason)
         });
@@ -157,7 +157,7 @@ EM_ASYNC_JS(int, welib_js_websocket_connect, (const char *url, const char *reaso
     try {
         const rawUrl = UTF8ToString(url);
         const reasonText = UTF8ToString(reason);
-        const connected = await Module.welibRequest("websocketConnect", { url: rawUrl, reason: reasonText });
+        const connected = await __welibRpc("websocketConnect", { url: rawUrl, reason: reasonText });
         Module.welibSocketMessages = [];
         return connected ? 1 : 0;
     } catch (_error) {
@@ -171,7 +171,7 @@ EM_JS(int, welib_js_websocket_connected, (), {
 
 EM_ASYNC_JS(int, welib_js_websocket_send_text, (const char *message), {
     try {
-        return await Module.welibRequest("websocketSendText", { message: UTF8ToString(message) }) ? 1 : 0;
+        return await __welibRpc("websocketSendText", { message: UTF8ToString(message) }) ? 1 : 0;
     } catch (_error) {
         return 0;
     }
@@ -179,7 +179,7 @@ EM_ASYNC_JS(int, welib_js_websocket_send_text, (const char *message), {
 
 EM_ASYNC_JS(int, welib_js_websocket_poll_message, (char *buffer, int buffer_len), {
     try {
-        const message = await Module.welibRequest("websocketPollMessage", {});
+        const message = await __welibRpc("websocketPollMessage", {});
         if (!message) return 0;
         stringToUTF8(String(message), buffer, buffer_len);
         return lengthBytesUTF8(String(message));
@@ -189,7 +189,7 @@ EM_ASYNC_JS(int, welib_js_websocket_poll_message, (char *buffer, int buffer_len)
 });
 
 EM_JS(void, welib_js_websocket_close, (), {
-    Module.welibRequest("websocketClose", {});
+    __welibRpc("websocketClose", {});
 });
 
 void welib_console_hello(void)

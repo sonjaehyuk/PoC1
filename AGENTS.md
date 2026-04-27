@@ -292,6 +292,63 @@
 * 별도 지침 문서나 설계 문서는 정말 필요한 경우에만 만든다.
 * 새 결정사항, 제약, 실험 결과는 우선 `AGENTS.md`에 반영한다.
 
+## 보안 기준
+
+이번 PoC의 보안 모델은 아직 완성형 sandbox가 아니라, 브라우저 iframe 격리와 플랫폼 소유 `welib` RPC를 조합해 위험한 기능을 parent 런타임으로 집중시키는 단계다.
+
+현재 보안 방향:
+
+* 게임 iframe은 `allow-same-origin` 없이 `allow-scripts`만 사용한다.
+* 실제 별도 origin 분리가 아직 없으므로, 이번 단계에서는 path 구분을 가상 origin 경계로 가정한다.
+* 게임 iframe 내부에서는 direct parent runtime 호출을 허용하지 않는다.
+* `welib` 브라우저 행위는 `postMessage` RPC로 parent 플랫폼 런타임에 요청한다.
+* parent 런타임은 외부 fetch, websocket, IndexedDB 저장, actor id 공개, 편의 기능 요청을 브로커링한다.
+* game shell은 `Module.welibRequest` 같은 공개 RPC 함수를 제공하지 않는다.
+* game shell은 per-load capability token을 생성하고, `welib.c` glue 내부 RPC에만 붙인다.
+* parent 런타임은 capability token이 없거나 일치하지 않는 RPC를 거부한다.
+* capability token은 raw forged `postMessage`를 줄이는 방어일 뿐, 같은 JS realm 안의 악성 코드와 `welib` glue를 완벽히 구분하는 보안 경계는 아니다.
+* parent 런타임은 token이 맞더라도 manifest, 사용자 동의, origin allowlist, 저장소 scope, 인자 범위를 다시 검증해야 한다.
+* game shell CSP는 직접 네트워크 연결을 막기 위해 `connect-src 'none'`를 사용한다.
+* 게임 산출물은 sandbox에서 별도 wasm fetch가 필요 없도록 single-file HTML로 빌드한다.
+
+### 허위 RPC 차단의 의미와 한계
+
+현재 capability token 조치는 `game4`가 시도한 것처럼 임의 JS가 직접 `window.parent.postMessage({ type: "poc1-welib-request", ... })`를 만들어 보내는 단순 forged RPC를 차단한다.
+
+차단이 가능한 이유:
+
+* shell은 iframe 로드마다 난수 기반 capability token을 생성한다.
+* shell은 capability token을 `Module` 같은 공개 객체에 올리지 않는다.
+* shell은 공개 `Module.welibRequest` 함수를 제공하지 않는다.
+* `welib.c`의 Emscripten JS glue만 shell 내부 함수 `__welibRpc()`를 호출하며, 이 함수가 capability token을 RPC payload에 붙인다.
+* parent runtime은 최초 `poc1-welib-ready`에서 받은 capability와 이후 RPC의 capability를 비교한다.
+* capability가 없거나 다르면 parent runtime은 해당 RPC를 `invalid-welib-capability`로 거부한다.
+
+이 조치가 보호하는 범위:
+
+* game4처럼 token 없이 직접 만든 `poc1-welib-request` 메시지
+* parent runtime global을 직접 호출하려는 이전 방식의 우회
+* 공개 `Module.welibRequest`를 호출하거나 monkey patch하려는 단순 공격
+* iframe 밖의 다른 frame/window에서 game iframe을 가장해 보내는 단순 메시지
+
+이 조치가 보호하지 못하는 범위:
+
+* 같은 JS realm 안에서 실행되는 악성 코드가 shell closure 내부 함수나 token에 접근할 수 있는 취약점이 생기는 경우
+* 게임 소스가 `EM_JS`, `EM_ASM`, `emscripten_run_script` 같은 경로로 임의 JS를 넣고, Emscripten glue와 같은 권한에서 실행되는 경우
+* `welib`의 정상 C API를 악의적으로 호출해 사용자를 속이는 사유 문구를 표시하거나 반복적으로 권한 요청을 유도하는 경우
+* parent runtime의 method별 정책 검증이 누락된 경우
+* 실제 origin 분리가 없어 브라우저 정책만으로 플랫폼과 게임의 완전한 출처 분리가 보장되지 않는 문제
+
+따라서 capability token은 “RPC 메시지가 적어도 현재 shell의 내부 RPC 경로를 거쳤는가”를 검사하는 완화책이다. 이것만으로 악성 게임 코드와 정상 `welib` 호출을 완벽히 구분할 수는 없다. 실질적인 보안 경계는 iframe sandbox, CSP, parent-side 정책 재검증, 빌드 입력 제한, 실제 origin 분리를 함께 적용해야 성립한다.
+
+향후 실제 보안 경계로 발전시키려면 다음이 필요하다.
+
+* 게임을 플랫폼과 실제 별도 origin에서 서빙한다.
+* 빌드 입력에서 `EM_JS`, `EM_ASM`, `emscripten_run_script`, 직접 `postMessage`, 직접 `fetch`, 직접 `WebSocket`, 직접 IndexedDB/localStorage 사용을 검사하거나 금지한다.
+* 빌드 sandbox로 컴파일 단계의 파일 접근, 네트워크, CPU, 메모리, 시간, 출력 크기를 제한한다.
+* 정적 자산은 manifest 기반 allowlist, MIME/크기/개수 제한, hash 기반 immutable path로 관리한다.
+* `weproto` 같은 공통 계약으로 RPC method, payload, response, error code를 명시적으로 타입화한다.
+
 ## 구조 결정
 
 이번 PoC에서는 Rust 서버 구성요소만 하나의 workspace 안에서 관리한다.

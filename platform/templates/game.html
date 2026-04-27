@@ -184,6 +184,7 @@
         let platformSocket = null;
         let platformSocketConnected = false;
         let platformSocketMessages = [];
+        let welibRpcCapability = null;
         let pendingResolver = null;
 
         function consentKey(scope) {
@@ -834,12 +835,16 @@
             const message = event.data;
             if (!message || typeof message !== "object") return;
             if (message.type === "poc1-welib-ready") {
+                welibRpcCapability = String(message.capability || "");
                 postRuntimeState();
                 return;
             }
             if (message.type !== "poc1-welib-request") return;
 
             try {
+                if (!welibRpcCapability || message.capability !== welibRpcCapability) {
+                    throw new Error("invalid-welib-capability");
+                }
                 const result = await dispatchWelibRequest(message.method, message.payload || {});
                 postRuntimeState();
                 event.source.postMessage({
