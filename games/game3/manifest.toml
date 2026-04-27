@@ -1,0 +1,8 @@
+iframe_src = "/static/games/game3/dist/index.html"
+allowed_external_origins = []
+
+[[variants]]
+slug = "game3"
+title = "Game 3 Sky Courier"
+tagline = "playable arcade game using bundled sprite and audio assets"
+login_required = false
