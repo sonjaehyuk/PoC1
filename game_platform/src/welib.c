@@ -7,6 +7,7 @@
 static bool logged_in = false;
 static char actor_id[64] = "anonymous";
 static bool actor_id_allowed = false;
+static bool local_storage_allowed = false;
 
 EM_JS(int, welib_js_is_logged_in, (), {
     const runtime = window.parent && window.parent.__poc1PlatformRuntime;
@@ -27,10 +28,18 @@ EM_JS(int, welib_js_actor_id_allowed, (), {
     return runtime.isActorIdAllowed() ? 1 : 0;
 });
 
+EM_JS(int, welib_js_local_storage_allowed, (), {
+    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
+    if (!runtime) return 0;
+    return runtime.isLocalStorageAllowed() ? 1 : 0;
+});
+
 EM_ASYNC_JS(int, welib_js_request_permissions, (
     const char *title,
     const char *reason,
     int request_actor_id,
+    int request_local_storage,
+    const char *local_storage_reason,
     const WelibOriginPermission *fetch_origins,
     int fetch_origin_count,
     const WelibOriginPermission *websocket_origins,
@@ -61,15 +70,18 @@ EM_ASYNC_JS(int, welib_js_request_permissions, (
         title: readText(title),
         reason: readText(reason),
         actorId: request_actor_id !== 0,
+        localStorage: request_local_storage !== 0,
+        localStorageReason: readText(local_storage_reason),
         fetchOrigins: readOriginPermissions(fetch_origins, fetch_origin_count),
         websocketOrigins: readOriginPermissions(websocket_origins, websocket_origin_count)
     });
 
     const actorBit = result.actorIdGranted ? 1 : 0;
+    const storageBit = result.localStorageGranted ? 1 : 0;
     const fetchCount = Math.min(result.fetchGrantedCount || 0, 255);
     const websocketCount = Math.min(result.websocketGrantedCount || 0, 255);
     const deniedCount = Math.min(result.deniedCount || 0, 255);
-    return actorBit | (fetchCount << 1) | (websocketCount << 9) | (deniedCount << 17);
+    return actorBit | (storageBit << 1) | (fetchCount << 2) | (websocketCount << 10) | (deniedCount << 18);
 });
 
 EM_ASYNC_JS(int, welib_js_request_consent, (const char *scope, const char *reason), {
@@ -96,6 +108,46 @@ EM_ASYNC_JS(int, welib_js_fetch_text, (const char *url, const char *reason, char
         const message = error && error.message ? error.message : String(error);
         stringToUTF8(message, buffer, buffer_len);
         return -1;
+    }
+});
+
+EM_ASYNC_JS(int, welib_js_storage_set_text, (const char *key, const char *value, const char *reason), {
+    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
+    if (!runtime) return 0;
+
+    try {
+        await runtime.storageSetText(UTF8ToString(key), UTF8ToString(value), UTF8ToString(reason));
+        return 1;
+    } catch (_error) {
+        return 0;
+    }
+});
+
+EM_ASYNC_JS(int, welib_js_storage_get_text, (const char *key, const char *reason, char *buffer, int buffer_len), {
+    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
+    if (!runtime) return -1;
+
+    try {
+        const value = await runtime.storageGetText(UTF8ToString(key), UTF8ToString(reason));
+        if (value === null || value === undefined) return 0;
+        stringToUTF8(String(value), buffer, buffer_len);
+        return lengthBytesUTF8(String(value));
+    } catch (error) {
+        const message = error && error.message ? error.message : String(error);
+        stringToUTF8(message, buffer, buffer_len);
+        return -1;
+    }
+});
+
+EM_ASYNC_JS(int, welib_js_storage_delete, (const char *key, const char *reason), {
+    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
+    if (!runtime) return 0;
+
+    try {
+        await runtime.storageDelete(UTF8ToString(key), UTF8ToString(reason));
+        return 1;
+    } catch (_error) {
+        return 0;
     }
 });
 
@@ -192,6 +244,7 @@ void welib_sync_session(void)
 {
     logged_in = welib_js_is_logged_in() != 0;
     actor_id_allowed = welib_js_actor_id_allowed() != 0;
+    local_storage_allowed = welib_js_local_storage_allowed() != 0;
     welib_js_copy_current_actor_id(actor_id, (int)sizeof(actor_id));
 }
 
@@ -210,11 +263,17 @@ bool welib_actor_id_allowed(void)
     return actor_id_allowed;
 }
 
+bool welib_local_storage_allowed(void)
+{
+    return local_storage_allowed;
+}
+
 bool welib_request_permissions(const WelibPermissionRequest *request, WelibPermissionGrant *grant)
 {
     if (grant != NULL)
     {
         grant->actor_id_granted = false;
+        grant->local_storage_granted = false;
         grant->fetch_origin_granted_count = 0;
         grant->websocket_origin_granted_count = 0;
         grant->denied_count = 0;
@@ -225,6 +284,8 @@ bool welib_request_permissions(const WelibPermissionRequest *request, WelibPermi
         request->title,
         request->reason,
         request->request_actor_id ? 1 : 0,
+        request->request_local_storage ? 1 : 0,
+        request->local_storage_reason,
         request->fetch_origins,
         request->fetch_origin_count,
         request->websocket_origins,
@@ -233,16 +294,19 @@ bool welib_request_permissions(const WelibPermissionRequest *request, WelibPermi
 
     WelibPermissionGrant parsed = {
         .actor_id_granted = (packed & 1) != 0,
-        .fetch_origin_granted_count = (packed >> 1) & 0xff,
-        .websocket_origin_granted_count = (packed >> 9) & 0xff,
-        .denied_count = (packed >> 17) & 0xff,
+        .local_storage_granted = (packed & 2) != 0,
+        .fetch_origin_granted_count = (packed >> 2) & 0xff,
+        .websocket_origin_granted_count = (packed >> 10) & 0xff,
+        .denied_count = (packed >> 18) & 0xff,
     };
 
     actor_id_allowed = welib_js_actor_id_allowed() != 0;
+    local_storage_allowed = welib_js_local_storage_allowed() != 0;
     welib_js_copy_current_actor_id(actor_id, (int)sizeof(actor_id));
 
     if (grant != NULL) *grant = parsed;
     return parsed.actor_id_granted ||
+        parsed.local_storage_granted ||
         parsed.fetch_origin_granted_count > 0 ||
         parsed.websocket_origin_granted_count > 0;
 }
@@ -250,6 +314,27 @@ bool welib_request_permissions(const WelibPermissionRequest *request, WelibPermi
 bool welib_request_consent(const char *scope, const char *reason)
 {
     return welib_js_request_consent(scope, reason) != 0;
+}
+
+bool welib_storage_set_text(const char *key, const char *value, const char *reason)
+{
+    bool ok = welib_js_storage_set_text(key, value, reason) != 0;
+    local_storage_allowed = welib_js_local_storage_allowed() != 0;
+    return ok;
+}
+
+int welib_storage_get_text(const char *key, const char *reason, char *buffer, int buffer_len)
+{
+    int result = welib_js_storage_get_text(key, reason, buffer, buffer_len);
+    local_storage_allowed = welib_js_local_storage_allowed() != 0;
+    return result;
+}
+
+bool welib_storage_delete(const char *key, const char *reason)
+{
+    bool ok = welib_js_storage_delete(key, reason) != 0;
+    local_storage_allowed = welib_js_local_storage_allowed() != 0;
+    return ok;
 }
 
 int welib_fetch_text(const char *url, const char *reason, char *buffer, int buffer_len)
