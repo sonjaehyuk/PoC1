@@ -34,6 +34,30 @@ EM_JS(int, welib_js_local_storage_allowed, (), {
     return runtime.isLocalStorageAllowed() ? 1 : 0;
 });
 
+EM_JS(float, welib_js_audio_volume, (), {
+    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
+    if (!runtime) return 1.0;
+    return runtime.getAudioVolume();
+});
+
+EM_JS(void, welib_js_request_audio_volume, (float volume), {
+    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
+    if (!runtime) return;
+    runtime.setAudioVolume(volume, "game");
+});
+
+EM_JS(void, welib_js_request_fullscreen, (), {
+    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
+    if (!runtime) return;
+    runtime.requestFullscreen("game");
+});
+
+EM_JS(void, welib_js_request_display_size, (int width, int height), {
+    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
+    if (!runtime) return;
+    runtime.setDisplaySize(width, height, "game");
+});
+
 EM_ASYNC_JS(int, welib_js_request_permissions, (
     const char *title,
     const char *reason,
@@ -335,6 +359,30 @@ bool welib_storage_delete(const char *key, const char *reason)
     bool ok = welib_js_storage_delete(key, reason) != 0;
     local_storage_allowed = welib_js_local_storage_allowed() != 0;
     return ok;
+}
+
+float welib_audio_volume(void)
+{
+    return welib_js_audio_volume();
+}
+
+void welib_request_audio_volume(float volume)
+{
+    if (volume < 0.0f) volume = 0.0f;
+    if (volume > 1.0f) volume = 1.0f;
+    welib_js_request_audio_volume(volume);
+}
+
+void welib_request_fullscreen(void)
+{
+    welib_js_request_fullscreen();
+}
+
+void welib_request_display_size(int width, int height)
+{
+    if (width < 320) width = 320;
+    if (height < 180) height = 180;
+    welib_js_request_display_size(width, height);
 }
 
 int welib_fetch_text(const char *url, const char *reason, char *buffer, int buffer_len)

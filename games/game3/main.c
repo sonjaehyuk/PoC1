@@ -223,6 +223,19 @@ void game_update_draw(void)
 {
     float dt = GetFrameTime();
 
+    if (IsKeyPressed(KEY_M))
+    {
+        float next_volume = welib_audio_volume() > 0.05f ? 0.0f : 0.8f;
+        welib_request_audio_volume(next_volume);
+    }
+    if (IsKeyPressed(KEY_ENTER))
+    {
+        welib_request_fullscreen();
+    }
+    if (IsKeyPressed(KEY_ONE)) welib_request_display_size(640, 360);
+    if (IsKeyPressed(KEY_TWO)) welib_request_display_size(960, 540);
+    if (IsKeyPressed(KEY_THREE)) welib_request_display_size(1280, 720);
+
     if (game_state == 0 && (IsKeyPressed(KEY_SPACE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)))
     {
         game_state = 1;
@@ -250,7 +263,8 @@ void game_update_draw(void)
         DrawRectangleLines(150, 132, 620, 230, (Color){20, 38, 68, 255});
         DrawText("Collect falling stars. Avoid red drones.", 190, 176, 28, DARKBLUE);
         DrawText("Move with WASD/arrows or hold left mouse.", 190, 224, 22, DARKGRAY);
-        DrawText("Audio and sprites are loaded from game3 static assets.", 190, 258, 20, GRAY);
+        DrawText("M mute, ENTER fullscreen, 1/2/3 request display size.", 190, 258, 20, GRAY);
+        DrawText("Audio and sprites are loaded from game3 static assets.", 190, 288, 20, GRAY);
         DrawText("Press SPACE or click to launch.", 190, 306, 24, MAROON);
     }
     else if (game_state == 2)

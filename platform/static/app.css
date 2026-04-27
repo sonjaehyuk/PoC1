@@ -22,7 +22,28 @@ body {
 
 .game-frame {
     width: 100%;
-    aspect-ratio: 16 / 9;
+    height: var(--game-frame-height, auto);
+    aspect-ratio: var(--game-frame-aspect-ratio, 16 / 9);
     border: 0;
     background: #000;
+}
+
+.game-frame-shell {
+    max-width: var(--game-frame-max-width, 100%);
+    margin-inline: auto;
+}
+
+.game-frame-shell:fullscreen {
+    display: grid;
+    place-items: center;
+    max-width: none;
+    width: 100vw;
+    height: 100vh;
+    padding: 1rem;
+    background: #05070d;
+}
+
+.game-frame-shell:fullscreen .game-frame {
+    width: min(100vw, calc(100vh * var(--game-frame-aspect-number, 1.7778)));
+    height: min(100vh, calc(100vw / var(--game-frame-aspect-number, 1.7778)));
 }

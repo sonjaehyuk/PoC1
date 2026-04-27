@@ -6,6 +6,10 @@
 static void PlatformUpdateDrawFrame(void)
 {
     welib_sync_session();
+    if (IsAudioDeviceReady())
+    {
+        SetMasterVolume(welib_audio_volume());
+    }
     game_update_draw();
 }
 

@@ -52,12 +52,17 @@
         <section class="col-12 col-xl-8">
             <div class="surface-panel border rounded-4 shadow-sm p-3">
                 {% if can_play %}
-                <iframe
-                    class="game-frame rounded-3"
-                    src="{{ game.iframe_src }}"
-                    title="{{ game.title }}"
-                    sandbox="allow-scripts allow-same-origin">
-                </iframe>
+                <div class="game-frame-shell" id="gameFrameShell">
+                    <iframe
+                        class="game-frame rounded-3"
+                        id="gameFrame"
+                        src="{{ game.iframe_src }}"
+                        title="{{ game.title }}"
+                        sandbox="allow-scripts allow-same-origin"
+                        allow="fullscreen"
+                        allowfullscreen>
+                    </iframe>
+                </div>
                 {% else %}
                 <div class="d-flex flex-column justify-content-center align-items-start rounded-3 border bg-body-tertiary p-4" style="min-height: 28rem;">
                     <span class="badge rounded-pill text-bg-warning mb-3">Login Required</span>
@@ -82,6 +87,23 @@
                     <h2 class="h5 mb-0">Runtime Notes</h2>
                 </div>
                 <ul class="list-group list-group-flush">
+                    <li class="list-group-item px-0 bg-transparent">
+                        <div class="d-flex align-items-center gap-2 mb-3">
+                            <h3 class="h6 mb-0">Player Controls</h3>
+                        </div>
+                        <label for="audioVolumeInput" class="form-label small text-secondary mb-1">Sound volume</label>
+                        <div class="d-flex align-items-center gap-2 mb-3">
+                            <input type="range" class="form-range" min="0" max="100" step="1" id="audioVolumeInput">
+                            <span class="badge text-bg-light border text-secondary" id="audioVolumeLabel">100%</span>
+                        </div>
+                        <label for="displaySizeSelect" class="form-label small text-secondary mb-1">Display size</label>
+                        <select class="form-select form-select-sm mb-3" id="displaySizeSelect">
+                            <option value="640x360">Compact 640 x 360</option>
+                            <option value="960x540" selected>Standard 960 x 540</option>
+                            <option value="1280x720">Large 1280 x 720</option>
+                        </select>
+                        <button type="button" class="btn btn-outline-primary btn-sm w-100" id="fullscreenButton">Fullscreen</button>
+                    </li>
                     <li class="list-group-item px-0 bg-transparent text-secondary">
                         {% if game.login_required %}This game expects authenticated users.{% else %}This game is currently configured for guest access.{% endif %}
                     </li>
@@ -152,6 +174,11 @@
         const permissionStateElement = document.getElementById("permissionState");
         const allowButton = document.getElementById("consentAllowButton");
         const denyButton = document.getElementById("consentDenyButton");
+        const gameFrameShell = document.getElementById("gameFrameShell");
+        const audioVolumeInput = document.getElementById("audioVolumeInput");
+        const audioVolumeLabel = document.getElementById("audioVolumeLabel");
+        const displaySizeSelect = document.getElementById("displaySizeSelect");
+        const fullscreenButton = document.getElementById("fullscreenButton");
         let pendingResolver = null;
 
         function consentKey(scope) {
@@ -168,6 +195,10 @@
 
         function localStorageConsentKey() {
             return ["poc1", "storage", gameSlug, session.currentActorId, "indexeddb"].join(":");
+        }
+
+        function preferenceKey(name) {
+            return ["poc1", "preference", gameSlug, name].join(":");
         }
 
         function normalizeOrigin(rawUrl) {
@@ -223,6 +254,73 @@
 
         function writeLocalStorageDecision(granted) {
             window.localStorage.setItem(localStorageConsentKey(), granted ? "granted" : "denied");
+        }
+
+        function clamp(value, min, max) {
+            return Math.min(max, Math.max(min, value));
+        }
+
+        function readAudioVolume() {
+            const stored = Number(window.localStorage.getItem(preferenceKey("audio-volume")));
+            if (Number.isFinite(stored)) return clamp(stored, 0, 1);
+            return 1;
+        }
+
+        function writeAudioVolume(volume) {
+            window.localStorage.setItem(preferenceKey("audio-volume"), String(clamp(volume, 0, 1)));
+        }
+
+        function readDisplaySize() {
+            return window.localStorage.getItem(preferenceKey("display-size")) || "960x540";
+        }
+
+        function writeDisplaySize(width, height) {
+            window.localStorage.setItem(preferenceKey("display-size"), `${width}x${height}`);
+        }
+
+        function parseDisplaySize(value) {
+            const match = /^(\d+)x(\d+)$/.exec(value || "");
+            if (!match) return { width: 960, height: 540 };
+            return {
+                width: clamp(Number(match[1]), 320, 1920),
+                height: clamp(Number(match[2]), 180, 1080)
+            };
+        }
+
+        function applyAudioVolume(volume, source) {
+            const normalized = clamp(Number(volume), 0, 1);
+            writeAudioVolume(normalized);
+            audioVolumeInput.value = String(Math.round(normalized * 100));
+            audioVolumeLabel.textContent = `${Math.round(normalized * 100)}%`;
+            audioVolumeLabel.dataset.source = source || "user";
+        }
+
+        function applyDisplaySize(width, height, source) {
+            const normalizedWidth = Math.round(clamp(Number(width), 320, 1920));
+            const normalizedHeight = Math.round(clamp(Number(height), 180, 1080));
+            const aspect = normalizedWidth / normalizedHeight;
+            writeDisplaySize(normalizedWidth, normalizedHeight);
+            if (gameFrameShell) {
+                gameFrameShell.style.setProperty("--game-frame-max-width", `${normalizedWidth}px`);
+                gameFrameShell.style.setProperty("--game-frame-aspect-ratio", `${normalizedWidth} / ${normalizedHeight}`);
+                gameFrameShell.style.setProperty("--game-frame-aspect-number", String(aspect));
+            }
+            const optionValue = `${normalizedWidth}x${normalizedHeight}`;
+            if (Array.from(displaySizeSelect.options).some((option) => option.value === optionValue)) {
+                displaySizeSelect.value = optionValue;
+            }
+            displaySizeSelect.dataset.source = source || "user";
+        }
+
+        function requestGameFullscreen() {
+            if (!gameFrameShell) return false;
+            if (document.fullscreenElement === gameFrameShell) {
+                document.exitFullscreen();
+                return true;
+            }
+            if (!gameFrameShell.requestFullscreen) return false;
+            gameFrameShell.requestFullscreen();
+            return true;
         }
 
         function formatDecision(decision) {
@@ -382,6 +480,22 @@
             resolve(selectedIds);
         });
 
+        applyAudioVolume(readAudioVolume(), "stored");
+        {
+            const size = parseDisplaySize(readDisplaySize());
+            applyDisplaySize(size.width, size.height, "stored");
+        }
+        audioVolumeInput.addEventListener("input", () => {
+            applyAudioVolume(Number(audioVolumeInput.value) / 100, "user");
+        });
+        displaySizeSelect.addEventListener("change", () => {
+            const size = parseDisplaySize(displaySizeSelect.value);
+            applyDisplaySize(size.width, size.height, "user");
+        });
+        fullscreenButton.addEventListener("click", () => {
+            requestGameFullscreen();
+        });
+
         renderPermissionState();
 
         const platformRuntime = {
@@ -400,6 +514,18 @@
             },
             isLocalStorageAllowed() {
                 return readLocalStorageDecision() === true;
+            },
+            getAudioVolume() {
+                return readAudioVolume();
+            },
+            setAudioVolume(volume, source) {
+                applyAudioVolume(volume, source || "game");
+            },
+            requestFullscreen(_source) {
+                return requestGameFullscreen();
+            },
+            setDisplaySize(width, height, source) {
+                applyDisplaySize(width, height, source || "game");
             },
             async requestConsent(scope, reason) {
                 const stored = readStoredConsent(scope);
