@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' data: blob:; connect-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:;">
     <title>game1</title>
     <style>
         html, body {
@@ -30,11 +31,53 @@
 <body>
 <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
 <script>
+    let nextWelibRequestId = 1;
+    const pendingWelibRequests = new Map();
+
     var Module = {
         canvas: document.getElementById("canvas"),
         print: (...args) => console.log(...args),
-        setStatus: () => {}
+        setStatus: () => {},
+        welibState: {
+            loggedIn: false,
+            actorId: "anonymous",
+            actorIdAllowed: false,
+            localStorageAllowed: false,
+            audioVolume: 1,
+            websocketConnected: false
+        },
+        welibRequest(method, payload = {}) {
+            return new Promise((resolve, reject) => {
+                const id = nextWelibRequestId++;
+                pendingWelibRequests.set(id, { resolve, reject });
+                window.parent.postMessage({
+                    type: "poc1-welib-request",
+                    id,
+                    method,
+                    payload
+                }, "*");
+            });
+        }
     };
+
+    window.addEventListener("message", (event) => {
+        const message = event.data;
+        if (!message || typeof message !== "object") return;
+
+        if (message.type === "poc1-runtime-state") {
+            Module.welibState = { ...Module.welibState, ...message.state };
+            return;
+        }
+
+        if (message.type !== "poc1-welib-response") return;
+        const pending = pendingWelibRequests.get(message.id);
+        if (!pending) return;
+        pendingWelibRequests.delete(message.id);
+        if (message.ok) pending.resolve(message.result);
+        else pending.reject(new Error(message.error || "welib-request-failed"));
+    });
+
+    window.parent.postMessage({ type: "poc1-welib-ready" }, "*");
 </script>
 {{{ SCRIPT }}}
 </body>

@@ -1,0 +1,8 @@
+iframe_src = "/static/games/game4/dist/index.html"
+allowed_external_origins = []
+
+[[variants]]
+slug = "game4"
+title = "Game 4 Adversarial Probe"
+tagline = "malicious-game simulation for iframe and welib boundary testing"
+login_required = false

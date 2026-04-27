@@ -237,6 +237,8 @@
 * 게임은 IndexedDB 데이터베이스 이름이나 object store를 직접 지정하지 않는다. 플랫폼 런타임이 현재 게임 slug와 현재 actor/session을 기준으로 저장소를 분리해 다른 게임의 저장소를 침범하지 않게 해야 한다.
 * 사운드 볼륨, 전체화면, 게임 표시 크기 같은 편의 기능은 사용자 UI에서 직접 제어할 수 있어야 하며, 게임도 `welib`를 통해 동일 기능을 요청할 수 있다.
 * 편의 기능의 최종 적용은 플랫폼 런타임이 소유한다. 게임 요청은 브라우저 정책상 실패할 수 있으며, 특히 전체화면은 사용자 제스처 안에서 호출되어야 한다.
+* iframe은 `allow-same-origin` 없이 `allow-scripts` 중심으로 격리한다. 이번 PoC에서는 실제 별도 origin 대신 path 구분을 가상 origin 경계로 가정하되, 게임 iframe은 parent runtime을 직접 호출하지 않고 `postMessage` 기반 `welib` RPC만 사용해야 한다.
+* 외부 fetch, websocket, 로컬 저장, 세션/actor id 조회, 편의 기능 요청은 parent 플랫폼 런타임이 브로커 역할을 맡는다. 게임 런타임의 직접 브라우저 API 사용은 PoC 정책상 금지하고, 기술적으로는 shell CSP와 sandbox를 통해 최대한 차단한다.
 * `games/<slug>/main.c`에서 플랫폼 전용 `__EMSCRIPTEN__` 코드를 제거하고, 플랫폼 소유 엔트리포인트가 웹 실행 정책을 담당하게 만들 수 있다.
 
 ## 웹 전용 개발 흐름에 대한 현재 판단

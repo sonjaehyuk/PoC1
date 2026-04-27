@@ -10,52 +10,38 @@ static bool actor_id_allowed = false;
 static bool local_storage_allowed = false;
 
 EM_JS(int, welib_js_is_logged_in, (), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return 0;
-    return runtime.session.loggedIn ? 1 : 0;
+    return Module.welibState && Module.welibState.loggedIn ? 1 : 0;
 });
 
 EM_JS(int, welib_js_copy_current_actor_id, (char *buffer, int buffer_len), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    const actorId = runtime ? runtime.getActorIdForGame() : "anonymous";
+    const actorId = Module.welibState && Module.welibState.actorId ? Module.welibState.actorId : "anonymous";
     stringToUTF8(actorId, buffer, buffer_len);
     return lengthBytesUTF8(actorId);
 });
 
 EM_JS(int, welib_js_actor_id_allowed, (), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return 0;
-    return runtime.isActorIdAllowed() ? 1 : 0;
+    return Module.welibState && Module.welibState.actorIdAllowed ? 1 : 0;
 });
 
 EM_JS(int, welib_js_local_storage_allowed, (), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return 0;
-    return runtime.isLocalStorageAllowed() ? 1 : 0;
+    return Module.welibState && Module.welibState.localStorageAllowed ? 1 : 0;
 });
 
 EM_JS(float, welib_js_audio_volume, (), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return 1.0;
-    return runtime.getAudioVolume();
+    if (!Module.welibState || typeof Module.welibState.audioVolume !== "number") return 1.0;
+    return Module.welibState.audioVolume;
 });
 
 EM_JS(void, welib_js_request_audio_volume, (float volume), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return;
-    runtime.setAudioVolume(volume, "game");
+    Module.welibRequest("setAudioVolume", { volume, source: "game" });
 });
 
 EM_JS(void, welib_js_request_fullscreen, (), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return;
-    runtime.requestFullscreen("game");
+    Module.welibRequest("requestFullscreen", { source: "game" });
 });
 
 EM_JS(void, welib_js_request_display_size, (int width, int height), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return;
-    runtime.setDisplaySize(width, height, "game");
+    Module.welibRequest("setDisplaySize", { width, height, source: "game" });
 });
 
 EM_ASYNC_JS(int, welib_js_request_permissions, (
@@ -69,9 +55,6 @@ EM_ASYNC_JS(int, welib_js_request_permissions, (
     const WelibOriginPermission *websocket_origins,
     int websocket_origin_count
 ), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return 0;
-
     const readText = (ptr) => ptr ? UTF8ToString(ptr) : "";
     const readOriginPermissions = (basePtr, count) => {
         const items = [];
@@ -90,7 +73,7 @@ EM_ASYNC_JS(int, welib_js_request_permissions, (
         return items;
     };
 
-    const result = await runtime.requestPermissions({
+    const result = await Module.welibRequest("requestPermissions", {
         title: readText(title),
         reason: readText(reason),
         actorId: request_actor_id !== 0,
@@ -109,23 +92,17 @@ EM_ASYNC_JS(int, welib_js_request_permissions, (
 });
 
 EM_ASYNC_JS(int, welib_js_request_consent, (const char *scope, const char *reason), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return 0;
-
     const scopeText = UTF8ToString(scope);
     const reasonText = UTF8ToString(reason);
-    const granted = await runtime.requestConsent(scopeText, reasonText);
+    const granted = await Module.welibRequest("requestConsent", { scope: scopeText, reason: reasonText });
     return granted ? 1 : 0;
 });
 
 EM_ASYNC_JS(int, welib_js_fetch_text, (const char *url, const char *reason, char *buffer, int buffer_len), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return -1;
-
     try {
         const rawUrl = UTF8ToString(url);
         const reasonText = UTF8ToString(reason);
-        const result = await runtime.fetchText(rawUrl, reasonText);
+        const result = await Module.welibRequest("fetchText", { url: rawUrl, reason: reasonText });
         stringToUTF8(result.body, buffer, buffer_len);
         return result.status;
     } catch (error) {
@@ -136,11 +113,12 @@ EM_ASYNC_JS(int, welib_js_fetch_text, (const char *url, const char *reason, char
 });
 
 EM_ASYNC_JS(int, welib_js_storage_set_text, (const char *key, const char *value, const char *reason), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return 0;
-
     try {
-        await runtime.storageSetText(UTF8ToString(key), UTF8ToString(value), UTF8ToString(reason));
+        await Module.welibRequest("storageSetText", {
+            key: UTF8ToString(key),
+            value: UTF8ToString(value),
+            reason: UTF8ToString(reason)
+        });
         return 1;
     } catch (_error) {
         return 0;
@@ -148,11 +126,11 @@ EM_ASYNC_JS(int, welib_js_storage_set_text, (const char *key, const char *value,
 });
 
 EM_ASYNC_JS(int, welib_js_storage_get_text, (const char *key, const char *reason, char *buffer, int buffer_len), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return -1;
-
     try {
-        const value = await runtime.storageGetText(UTF8ToString(key), UTF8ToString(reason));
+        const value = await Module.welibRequest("storageGetText", {
+            key: UTF8ToString(key),
+            reason: UTF8ToString(reason)
+        });
         if (value === null || value === undefined) return 0;
         stringToUTF8(String(value), buffer, buffer_len);
         return lengthBytesUTF8(String(value));
@@ -164,11 +142,11 @@ EM_ASYNC_JS(int, welib_js_storage_get_text, (const char *key, const char *reason
 });
 
 EM_ASYNC_JS(int, welib_js_storage_delete, (const char *key, const char *reason), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return 0;
-
     try {
-        await runtime.storageDelete(UTF8ToString(key), UTF8ToString(reason));
+        await Module.welibRequest("storageDelete", {
+            key: UTF8ToString(key),
+            reason: UTF8ToString(reason)
+        });
         return 1;
     } catch (_error) {
         return 0;
@@ -176,87 +154,42 @@ EM_ASYNC_JS(int, welib_js_storage_delete, (const char *key, const char *reason),
 });
 
 EM_ASYNC_JS(int, welib_js_websocket_connect, (const char *url, const char *reason), {
-    const runtime = window.parent && window.parent.__poc1PlatformRuntime;
-    if (!runtime) return 0;
-
     try {
-        if (Module.welibSocket) {
-            Module.welibSocket.close();
-        }
-
         const rawUrl = UTF8ToString(url);
         const reasonText = UTF8ToString(reason);
-        const socket = await runtime.websocketConnect(rawUrl, reasonText);
+        const connected = await Module.welibRequest("websocketConnect", { url: rawUrl, reason: reasonText });
         Module.welibSocketMessages = [];
-        Module.welibSocketState = "connecting";
-        Module.welibSocket = socket;
-
-        socket.addEventListener("message", (event) => {
-            Module.welibSocketMessages.push(String(event.data));
-        });
-        socket.addEventListener("open", () => {
-            Module.welibSocketState = "open";
-        });
-        socket.addEventListener("close", () => {
-            Module.welibSocketState = "closed";
-        });
-        socket.addEventListener("error", () => {
-            Module.welibSocketState = "error";
-        });
-
-        if (socket.readyState === WebSocket.OPEN) {
-            Module.welibSocketState = "open";
-            return 1;
-        }
-
-        await new Promise((resolve, reject) => {
-            const onOpen = () => {
-                cleanup();
-                resolve();
-            };
-            const onError = () => {
-                cleanup();
-                reject(new Error("websocket-error"));
-            };
-            const cleanup = () => {
-                socket.removeEventListener("open", onOpen);
-                socket.removeEventListener("error", onError);
-            };
-            socket.addEventListener("open", onOpen);
-            socket.addEventListener("error", onError);
-        });
-
-        Module.welibSocketState = "open";
-        return 1;
+        return connected ? 1 : 0;
     } catch (_error) {
-        Module.welibSocketState = "error";
         return 0;
     }
 });
 
 EM_JS(int, welib_js_websocket_connected, (), {
-    return Module.welibSocketState === "open" ? 1 : 0;
+    return Module.welibState && Module.welibState.websocketConnected ? 1 : 0;
 });
 
-EM_JS(int, welib_js_websocket_send_text, (const char *message), {
-    if (!Module.welibSocket || Module.welibSocket.readyState !== WebSocket.OPEN) return 0;
-    Module.welibSocket.send(UTF8ToString(message));
-    return 1;
+EM_ASYNC_JS(int, welib_js_websocket_send_text, (const char *message), {
+    try {
+        return await Module.welibRequest("websocketSendText", { message: UTF8ToString(message) }) ? 1 : 0;
+    } catch (_error) {
+        return 0;
+    }
 });
 
-EM_JS(int, welib_js_websocket_poll_message, (char *buffer, int buffer_len), {
-    if (!Module.welibSocketMessages || Module.welibSocketMessages.length === 0) return 0;
-    const message = Module.welibSocketMessages.shift();
-    stringToUTF8(message, buffer, buffer_len);
-    return lengthBytesUTF8(message);
+EM_ASYNC_JS(int, welib_js_websocket_poll_message, (char *buffer, int buffer_len), {
+    try {
+        const message = await Module.welibRequest("websocketPollMessage", {});
+        if (!message) return 0;
+        stringToUTF8(String(message), buffer, buffer_len);
+        return lengthBytesUTF8(String(message));
+    } catch (_error) {
+        return 0;
+    }
 });
 
 EM_JS(void, welib_js_websocket_close, (), {
-    if (Module.welibSocket) {
-        Module.welibSocket.close();
-        Module.welibSocket = null;
-        Module.welibSocketState = "closed";
-    }
+    Module.welibRequest("websocketClose", {});
 });
 
 void welib_console_hello(void)

@@ -58,7 +58,7 @@
                         id="gameFrame"
                         src="{{ game.iframe_src }}"
                         title="{{ game.title }}"
-                        sandbox="allow-scripts allow-same-origin"
+                        sandbox="allow-scripts"
                         allow="fullscreen"
                         allowfullscreen>
                     </iframe>
@@ -156,7 +156,7 @@
 </div>
 <script src="/static/platform/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
 <script>
-    window.__poc1PlatformRuntime = (() => {
+    (() => {
         const session = {
             loggedIn: {% if user.logged_in %}true{% else %}false{% endif %},
             visitorId: "{{ user.visitor_id }}",
@@ -174,11 +174,16 @@
         const permissionStateElement = document.getElementById("permissionState");
         const allowButton = document.getElementById("consentAllowButton");
         const denyButton = document.getElementById("consentDenyButton");
+        const gameFrame = document.getElementById("gameFrame");
         const gameFrameShell = document.getElementById("gameFrameShell");
         const audioVolumeInput = document.getElementById("audioVolumeInput");
         const audioVolumeLabel = document.getElementById("audioVolumeLabel");
         const displaySizeSelect = document.getElementById("displaySizeSelect");
         const fullscreenButton = document.getElementById("fullscreenButton");
+        let platformRuntime = null;
+        let platformSocket = null;
+        let platformSocketConnected = false;
+        let platformSocketMessages = [];
         let pendingResolver = null;
 
         function consentKey(scope) {
@@ -319,8 +324,27 @@
                 return true;
             }
             if (!gameFrameShell.requestFullscreen) return false;
-            gameFrameShell.requestFullscreen();
+            gameFrameShell.requestFullscreen().catch(() => {});
             return true;
+        }
+
+        function runtimeState() {
+            return {
+                loggedIn: session.loggedIn,
+                actorId: platformRuntime ? platformRuntime.getActorIdForGame() : "anonymous",
+                actorIdAllowed: platformRuntime ? platformRuntime.isActorIdAllowed() : false,
+                localStorageAllowed: platformRuntime ? platformRuntime.isLocalStorageAllowed() : false,
+                audioVolume: readAudioVolume(),
+                websocketConnected: platformSocketConnected
+            };
+        }
+
+        function postRuntimeState() {
+            if (!gameFrame || !gameFrame.contentWindow) return;
+            gameFrame.contentWindow.postMessage({
+                type: "poc1-runtime-state",
+                state: runtimeState()
+            }, "*");
         }
 
         function formatDecision(decision) {
@@ -465,6 +489,7 @@
             pendingResolver = null;
             modal.hide();
             renderPermissionState();
+            postRuntimeState();
             resolve(selectedIds);
         }
 
@@ -477,6 +502,7 @@
             storeDecision(selectedIds);
             pendingResolver = null;
             renderPermissionState();
+            postRuntimeState();
             resolve(selectedIds);
         });
 
@@ -487,6 +513,7 @@
         }
         audioVolumeInput.addEventListener("input", () => {
             applyAudioVolume(Number(audioVolumeInput.value) / 100, "user");
+            postRuntimeState();
         });
         displaySizeSelect.addEventListener("change", () => {
             const size = parseDisplaySize(displaySizeSelect.value);
@@ -498,7 +525,65 @@
 
         renderPermissionState();
 
-        const platformRuntime = {
+        async function connectPlatformSocket(rawUrl, reason) {
+            const decision = await platformRuntime.requestExternalAccess("websocket", rawUrl, reason);
+            if (!decision.allowed) {
+                throw new Error(decision.reason);
+            }
+            if (platformSocket) {
+                platformSocket.close();
+                platformSocket = null;
+            }
+            platformSocketMessages = [];
+            platformSocketConnected = false;
+
+            const socket = new WebSocket(rawUrl);
+            platformSocket = socket;
+            socket.addEventListener("message", (event) => {
+                platformSocketMessages.push(String(event.data));
+            });
+            socket.addEventListener("open", () => {
+                platformSocketConnected = true;
+                postRuntimeState();
+            });
+            socket.addEventListener("close", () => {
+                platformSocketConnected = false;
+                postRuntimeState();
+            });
+            socket.addEventListener("error", () => {
+                platformSocketConnected = false;
+                postRuntimeState();
+            });
+
+            if (socket.readyState === WebSocket.OPEN) {
+                platformSocketConnected = true;
+                postRuntimeState();
+                return true;
+            }
+
+            await new Promise((resolve, reject) => {
+                const onOpen = () => {
+                    cleanup();
+                    resolve();
+                };
+                const onError = () => {
+                    cleanup();
+                    reject(new Error("websocket-error"));
+                };
+                const cleanup = () => {
+                    socket.removeEventListener("open", onOpen);
+                    socket.removeEventListener("error", onError);
+                };
+                socket.addEventListener("open", onOpen);
+                socket.addEventListener("error", onError);
+            });
+
+            platformSocketConnected = true;
+            postRuntimeState();
+            return true;
+        }
+
+        platformRuntime = {
             session,
             isLoggedIn() {
                 return session.loggedIn;
@@ -520,6 +605,7 @@
             },
             setAudioVolume(volume, source) {
                 applyAudioVolume(volume, source || "game");
+                postRuntimeState();
             },
             requestFullscreen(_source) {
                 return requestGameFullscreen();
@@ -549,6 +635,7 @@
                     };
                     modal.show();
                 });
+                postRuntimeState();
                 return selectedIds.has("legacy");
             },
             async requestPermissions(request) {
@@ -638,6 +725,7 @@
                 await ensureLocalStorageAllowed(reason);
                 await withStorageStore("readwrite", (store) => store.put(String(value), key));
                 renderPermissionState();
+                postRuntimeState();
                 return true;
             },
             async storageGetText(key, reason) {
@@ -645,6 +733,7 @@
                 await ensureLocalStorageAllowed(reason);
                 const value = await withStorageStore("readonly", (store) => store.get(key));
                 renderPermissionState();
+                postRuntimeState();
                 return value === undefined ? null : String(value);
             },
             async storageDelete(key, reason) {
@@ -652,6 +741,7 @@
                 await ensureLocalStorageAllowed(reason);
                 await withStorageStore("readwrite", (store) => store.delete(key));
                 renderPermissionState();
+                postRuntimeState();
                 return true;
             },
             async requestExternalAccess(kind, rawUrl, reason) {
@@ -701,15 +791,74 @@
                 return { ok: response.ok, status: response.status, body: text };
             },
             async websocketConnect(rawUrl, reason) {
-                const decision = await this.requestExternalAccess("websocket", rawUrl, reason);
-                if (!decision.allowed) {
-                    throw new Error(decision.reason);
+                return await connectPlatformSocket(rawUrl, reason);
+            },
+            websocketSendText(message) {
+                if (!platformSocket || platformSocket.readyState !== WebSocket.OPEN) return false;
+                platformSocket.send(String(message));
+                return true;
+            },
+            websocketPollMessage() {
+                return platformSocketMessages.shift() || "";
+            },
+            websocketClose() {
+                if (platformSocket) {
+                    platformSocket.close();
+                    platformSocket = null;
                 }
-
-                return new WebSocket(rawUrl);
+                platformSocketConnected = false;
+                postRuntimeState();
+                return true;
             }
         };
-        return platformRuntime;
+
+        async function dispatchWelibRequest(method, payload) {
+            if (method === "requestConsent") return await platformRuntime.requestConsent(payload.scope, payload.reason);
+            if (method === "requestPermissions") return await platformRuntime.requestPermissions(payload);
+            if (method === "storageSetText") return await platformRuntime.storageSetText(payload.key, payload.value, payload.reason);
+            if (method === "storageGetText") return await platformRuntime.storageGetText(payload.key, payload.reason);
+            if (method === "storageDelete") return await platformRuntime.storageDelete(payload.key, payload.reason);
+            if (method === "fetchText") return await platformRuntime.fetchText(payload.url, payload.reason);
+            if (method === "websocketConnect") return await platformRuntime.websocketConnect(payload.url, payload.reason);
+            if (method === "websocketSendText") return platformRuntime.websocketSendText(payload.message);
+            if (method === "websocketPollMessage") return platformRuntime.websocketPollMessage();
+            if (method === "websocketClose") return platformRuntime.websocketClose();
+            if (method === "setAudioVolume") return platformRuntime.setAudioVolume(payload.volume, payload.source);
+            if (method === "requestFullscreen") return platformRuntime.requestFullscreen(payload.source);
+            if (method === "setDisplaySize") return platformRuntime.setDisplaySize(payload.width, payload.height, payload.source);
+            throw new Error("unknown-welib-method");
+        }
+
+        window.addEventListener("message", async (event) => {
+            if (!gameFrame || event.source !== gameFrame.contentWindow) return;
+            const message = event.data;
+            if (!message || typeof message !== "object") return;
+            if (message.type === "poc1-welib-ready") {
+                postRuntimeState();
+                return;
+            }
+            if (message.type !== "poc1-welib-request") return;
+
+            try {
+                const result = await dispatchWelibRequest(message.method, message.payload || {});
+                postRuntimeState();
+                event.source.postMessage({
+                    type: "poc1-welib-response",
+                    id: message.id,
+                    ok: true,
+                    result
+                }, "*");
+            } catch (error) {
+                event.source.postMessage({
+                    type: "poc1-welib-response",
+                    id: message.id,
+                    ok: false,
+                    error: error && error.message ? error.message : String(error)
+                }, "*");
+            }
+        });
+
+        postRuntimeState();
     })();
 </script>
 </body>

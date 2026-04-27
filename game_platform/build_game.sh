@@ -7,6 +7,7 @@ GAME_SLUG="${1:?usage: game_platform/build_game.sh <game-slug>}"
 GAME_DIR="$REPO_ROOT/games/$GAME_SLUG"
 OUT_DIR="$GAME_DIR/dist"
 
+rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 
 emcc \
@@ -23,4 +24,5 @@ emcc \
   -sASYNCIFY \
   -sFORCE_FILESYSTEM=1 \
   -sEXPORTED_RUNTIME_METHODS=ccall \
+  -sSINGLE_FILE=1 \
   -sMINIFY_HTML=0
